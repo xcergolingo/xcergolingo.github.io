@@ -27,6 +27,8 @@
     #combo { align-self: center; background: #ffca66; border: 2px solid rgba(255,255,255,.8); color: #7d4613; border-radius: 30px; padding: 7px 12px; box-shadow: 0 7px 16px rgba(185,102,48,.19); font-family: 'Fredoka', system-ui, sans-serif; font-size: 15px; opacity: 0; transform: translateY(-10px) scale(.8); transition: .22s ease; white-space: nowrap; }
     #combo.active { opacity: 1; transform: translateY(0) scale(1); }
     #sound, #bookBtn { pointer-events: auto; width: 42px; height: 42px; display: grid; place-items: center; border-radius: 16px; border: 1.5px solid rgba(255,255,255,.82); background: rgba(241,252,255,.82); box-shadow: 0 6px 20px rgba(17,92,136,.13); font-size: 19px; padding: 0; }
+    #modeBtn { pointer-events:auto; align-self:flex-start; min-height:42px; padding:0 10px; border-radius:16px; border:1.5px solid rgba(255,255,255,.82); background:rgba(228,255,238,.91); color:#21745e; box-shadow:0 6px 20px rgba(17,92,136,.13); font:900 11px 'Nunito',sans-serif; letter-spacing:.5px; white-space:nowrap; }
+    #modeBtn.challenge { background:rgba(255,237,215,.92); color:#a45e26; }
     #levelLabel { display:block; color:#e48858; font-size:10px; font-weight:900; letter-spacing:.5px; margin-top:2px; }
     #wordDock { position:absolute; z-index:6; top:calc(max(16px, env(safe-area-inset-top)) + 112px); left:max(16px, env(safe-area-inset-left)); width:max-content; min-width:132px; max-width:min(228px, 65vw); padding:9px 12px 10px; border-radius:17px; background:rgba(241,252,255,.86); border:1.5px solid #ffffffc9; box-shadow:0 7px 25px #1b6f9e29; pointer-events:auto; backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px); }
     #wordDock.hidden { display:none; }
@@ -107,7 +109,7 @@
   <div id="lightwash"></div>
   <header id="hud">
     <div class="scoreboard"><span class="stat-kicker">SCORE</span><span id="score">0</span><span id="bestLabel">BEST 0</span><span id="levelLabel">LEVEL 1</span></div>
-    <div class="hudRight"><span id="combo">✦ x2 COMBO</span><button id="bookBtn" aria-label="Load GoLingo words" title="Load GoLingo words">📚</button><button id="sound" aria-label="Toggle sound" title="Toggle sound">♫</button></div>
+    <div class="hudRight"><span id="combo">✦ x2 COMBO</span><button id="modeBtn" aria-label="Easy mode on, tap for challenge mode" title="Change difficulty">EASY ✓</button><button id="bookBtn" aria-label="Load GoLingo words" title="Load GoLingo words">📚</button><button id="sound" aria-label="Toggle sound" title="Toggle sound">♫</button></div>
   </header>
   <div id="wordDock" class="hidden" aria-live="polite">
     <div class="wordHead"><span id="wordCount">WORDS 1 / 16</span><div id="wordButtons"><button class="wordSmallBtn" id="replayWord" aria-label="Repeat current word">🔊</button><button class="wordSmallBtn" id="translationToggle" aria-label="Show translation">译</button><button class="wordSmallBtn" id="dockCollapse" aria-label="Collapse word card">⌃</button></div></div>
@@ -135,7 +137,8 @@
       <textarea id="jsonInput" spellcheck="false" aria-label="GoLingo vocabulary JSON" placeholder='{"primaryLanguage":"en","learningLanguage":"ja","words":[{"id":"101","word":"水","translation":"water"}]}'></textarea>
       <div class="settingLine"><label for="showTranslationSetting">Show translation after landing</label><input id="showTranslationSetting" type="checkbox" checked /></div>
       <div class="settingLine"><label for="repeatSetting">Repeat spoken word automatically</label><input id="repeatSetting" type="checkbox" checked /></div>
-      <div class="settingsActions"><button class="primary" id="loadWords">LOAD WORDS</button><button class="secondaryBtn" id="exportBasket">EXPORT BASKET</button></div>
+      <div class="settingLine"><label for="easySetting">Easy mode · ice never breaks</label><input id="easySetting" type="checkbox" checked /></div>
+    <div class="settingsActions"><button class="primary" id="loadWords">LOAD WORDS</button><button class="secondaryBtn" id="exportBasket">EXPORT BASKET</button></div>
       <p id="importStatus" role="status">16 sample Japanese words are ready to play.</p>
       <div class="sponsor">LEARN MORE AT <a href="https://www.golingoapp.com" target="_blank" rel="noopener noreferrer">GOLINGOAPP.COM</a></div>
     </div>
@@ -178,7 +181,7 @@
       ['波','wave'],['ペンギン','penguin'],['友達','friend'],['冒険','adventure']
     ].map(([word,translation],i)=>({id:String(i+1),word,translation}));
     let vocabulary=DEMO_WORDS,learningLanguage='ja',primaryLanguage='en';
-    let showTranslation=true,repeatSpeech=true,pausedFrom='title';
+    let showTranslation=true,repeatSpeech=true,easyMode=true,pausedFrom='title';
     let collected=[],seenWords=new Set(),speechToken=0,speechTimer=null,activeWordAudio=null,audioWordIndex=-1;
     const wordTextures=new Map();
     const LANGUAGES={ja:'ja-JP',zh:'zh-CN',ko:'ko-KR',en:'en-US',es:'es-ES',fr:'fr-FR',de:'de-DE',pt:'pt-PT',it:'it-IT',vi:'vi-VN',ru:'ru-RU',ar:'ar-SA',hi:'hi-IN',th:'th-TH',uk:'uk-UA',nl:'nl-NL',sv:'sv-SE'};
@@ -223,6 +226,15 @@
       if(speechTimer!==null){clearTimeout(speechTimer);speechTimer=null;}
       if(activeWordAudio){activeWordAudio.pause();activeWordAudio.src='';activeWordAudio=null;}
       try{window.speechSynthesis?.cancel();}catch(e){}
+    }
+    function setEasyMode(enabled){
+      easyMode=!!enabled;
+      $('modeBtn').textContent=easyMode?'EASY ✓':'CHALLENGE';
+      $('modeBtn').classList.toggle('challenge',!easyMode);
+      $('modeBtn').setAttribute('aria-label',easyMode?'Easy mode on, tap for challenge mode':'Challenge mode on, tap for easy mode');
+      $('easySetting').checked=easyMode;
+      if(easyMode){ui.warning.classList.remove('visible');for(const f of floes){f.cracks.group.visible=false;f.cracks.material.opacity=0;}}
+      try{localStorage.setItem('pogo-penguin-easy-mode',easyMode?'true':'false');}catch(e){}
     }
     function playWordFor(index,force=false){
       const w=wordAt(index);if(!w||muted)return;
@@ -540,7 +552,8 @@
       const start={x:actor.position.x,z:actor.position.z,y:actor.position.y};
       jump={from:start,to:{...goal},startTime:now,duration:.84};playState='jumping';
       ui.charge.classList.remove('active');ui.instruction.textContent='LAND ON THE CENTER FOR A PERFECT!';ui.warning.classList.remove('visible');
-      playWordFor((current?.index??0)+1);sfx('jump');
+      // Keep repeating the word on the floe we just left until the next landing.
+      sfx('jump');
     }
     function land(){
       const f=pointFloe(jump.to.x,jump.to.z,now);
@@ -598,7 +611,7 @@
         if(t>=1)land();
       }
       if(playState==='falling'){actor.position.y-=d*5.4;actor.rotation.z+=d*1.2;}
-      if(playState==='playing'||playState==='charging'){
+      if(!easyMode&&(playState==='playing'||playState==='charging')){
         const wait=now-landedAt;
         const limit=Math.max(3.55,5.2-(current?.index??0)*.077);
         if(wait>limit-2.1&&current){current.cracks.group.visible=true;current.cracks.material.opacity=clamp((wait-(limit-2.1))/1.5,0,.88);}
@@ -674,6 +687,7 @@
       ui.wordsPanel.classList.remove('hidden');
       $('showTranslationSetting').checked=showTranslation;
       $('repeatSetting').checked=repeatSpeech;
+      $('easySetting').checked=easyMode;
       ui.importStatus.textContent=`${vocabulary.length} words ready (${learningLanguage}). Paste GoLingo JSON to replace them.`;
     }
     function closeLearningSettings(){
@@ -693,6 +707,8 @@
       showTranslation=!showTranslation;$('showTranslationSetting').checked=showTranslation;updateWordCard();
     });
     $('showTranslationSetting').addEventListener('change',e=>{showTranslation=e.target.checked;updateWordCard();});
+    $('modeBtn').addEventListener('click',()=>setEasyMode(!easyMode));
+    $('easySetting').addEventListener('change',e=>setEasyMode(e.target.checked));
     $('repeatSetting').addEventListener('change',e=>{
       repeatSpeech=e.target.checked;
       if(!repeatSpeech)stopSpeech();
@@ -733,7 +749,8 @@
       try{setVocabulary(payload,'GoLingo');}catch(error){ui.importStatus.textContent='GoLingo data error: '+error.message;}
     }
     window.addEventListener('message',event=>ingestMessage(event.data));
-    reset();loadIncomingData();
+    try{const savedMode=localStorage.getItem('pogo-penguin-easy-mode');if(savedMode==='false')easyMode=false;}catch(e){}
+    reset();setEasyMode(easyMode);loadIncomingData();
     for(const incoming of window.__pogoIncoming||[])ingestMessage(incoming);
     window.__pogoIncoming=[];
     try{if(window.parent!==window)window.parent.postMessage({type:'GOLINGO_GAME_READY',game:'pogo-penguin'},'*');}catch(error){}
