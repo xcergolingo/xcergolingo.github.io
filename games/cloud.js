@@ -19,7 +19,6 @@
   const localPrefix = 'golingo:game-lesson-history:v1:';
   const isSafeSubject = sub => typeof sub === 'string' && /^[a-zA-Z0-9_-]{1,120}$/.test(sub);
   function scopedKey(gameId){return localPrefix + gameId + ':cognito:' + user.id;}
-  const maxPerGame = 20;
   const counts = ['words', 'sentences', 'phrases', 'items', 'entries'];
   let db, publicDb, user = null, busy = false;
   let syncTimer;
@@ -46,7 +45,7 @@
     if(!user || !isSafeSubject(user.id)) return [];
     try {
       const raw = JSON.parse(localStorage.getItem(scopedKey(gameId))||'[]');
-      return Array.isArray(raw) ? raw.filter(x => x?.lesson && x?.fingerprint).slice(0,maxPerGame) : [];
+      return Array.isArray(raw) ? raw.filter(x => x?.lesson && x?.fingerprint) : [];
     } catch { return []; }
   }
   function installedCards() { return [...document.querySelectorAll('.game-card[id]')]; }
@@ -338,11 +337,16 @@
     if(updateError) throw updateError;
   }
   async function fetchMine() {
-    const {data,error}=await db.from(tableName)
-      .select('id,game_id,fingerprint,title,lesson_json,last_played_at,is_public')
-      .eq('user_id',user.id).order('last_played_at',{ascending:false}).limit(1500);
-    if (error) throw error;
-    return data || [];
+    const owner=user.id, rows=[], pageSize=200;
+    for(let offset=0;;offset+=pageSize){
+      const {data,error}=await db.from(tableName)
+        .select('id,game_id,fingerprint,title,lesson_json,last_played_at,is_public')
+        .eq('user_id',owner).order('last_played_at',{ascending:false}).order('id',{ascending:true}).range(offset,offset+pageSize-1);
+      if(error)throw error;
+      if(user?.id!==owner)throw Error('Account changed during sync.');
+      rows.push(...(data||[]));
+      if(!data||data.length<pageSize)return rows;
+    }
   }
   async function mergeRemote(data) {
     for (const card of installedCards()) {
@@ -365,7 +369,7 @@
         }
       }
       merged.sort((a,b)=>b.lastPlayed-a.lastPlayed);
-      try { localStorage.setItem(scopedKey(gameId),JSON.stringify(merged.slice(0,maxPerGame))); }
+      try { localStorage.setItem(scopedKey(gameId),JSON.stringify(merged)); }
       catch { note('Cloud loaded, but device storage is full or unavailable.'); }
     }
     window.GoLingoGalleryRefreshHistory?.();
@@ -587,7 +591,28 @@
     });
     await wrapped();
   }
-  window.GoLingoCloud={isSignedIn:()=>!!user,publicationStatus,publicationId,shareLesson,publish,unpublish};
+  async function deleteHistory(gameId,lesson){
+    if(!user||!validId(gameId))return false;
+    const owner=user.id;
+    if(!await confirmInPage('Delete saved lesson?','This removes the saved play data from your account and this device. If published, it also removes the public lesson.','Delete'))return false;
+    return await disableWhileRunning(async()=>{
+      if(user?.id!==owner)throw Error('Account changed. Please retry.');
+      clearTimeout(syncTimer);
+      const fp=await fingerprint(lesson), localFp=canonical(lesson);
+      const {error}=await db.from(tableName).delete().eq('user_id',owner).eq('game_id',gameId).eq('fingerprint',fp);
+      if(error)throw error;
+      const {data,error:checkError}=await db.from(tableName).select('id').eq('user_id',owner).eq('game_id',gameId).eq('fingerprint',fp);
+      if(checkError||data?.length)throw Error('Could not confirm cloud deletion.');
+      if(user?.id!==owner)throw Error('Account changed. Please retry.');
+      localStorage.setItem(scopedKey(gameId),JSON.stringify(localItems(gameId).filter(x=>x.fingerprint!==localFp)));
+      window.GoLingoGalleryRefreshHistory?.();
+      await refreshMine();await refreshCommunity();
+      window.dispatchEvent(new Event('golingo:community-changed'));
+      note('Saved lesson deleted.');
+      return true;
+    })();
+  }
+  window.GoLingoCloud={isSignedIn:()=>!!user,publicationStatus,publicationId,shareLesson,publish,unpublish,deleteHistory};
   window.addEventListener('golingo:game-lesson-played',e=>{
     if(!user) return;
     const {gameId,lesson}=e.detail||{};
@@ -595,7 +620,7 @@
     // Queue rather than blocking native link navigation; on return sync scans
     // any locally saved launches that did not finish uploading before navigation.
     clearTimeout(syncTimer);
-    syncTimer=setTimeout(()=>saveRemote(gameId,lesson,Date.now()).catch(showError),150);
+    syncTimer=setTimeout(()=>disableWhileRunning(async()=>{if(user&&localItems(gameId).some(x=>x.fingerprint===canonical(lesson)))await saveRemote(gameId,lesson,Date.now());})(),150);
   });
   window.addEventListener('pageshow',()=>{
     if(user) syncNow();
@@ -665,7 +690,7 @@
         }
         if(current.length){
           current.sort((a,b)=>b.lastPlayed-a.lastPlayed);
-          localStorage.setItem(scopedKey(card.id),JSON.stringify(current.slice(0,maxPerGame)));
+          localStorage.setItem(scopedKey(card.id),JSON.stringify(current));
         }
       }
       window.GoLingoGalleryRefreshHistory?.();
