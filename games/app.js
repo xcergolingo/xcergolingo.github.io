@@ -487,7 +487,6 @@
   // Per-game lesson history is private to this browser/device.
   // Identical content (regardless of object key order) uses one history entry.
   const historyPrefix = 'golingo:game-lesson-history:v1:';
-  const historyLimit = 20;
   const lessonFields = ['words', 'sentences', 'phrases', 'items', 'entries'];
   function canonicalLesson(value) {
     if (Array.isArray(value)) return '[' + value.map(canonicalLesson).join(',') + ']';
@@ -528,12 +527,12 @@
       return Array.isArray(items) ? items.filter(item =>
         item && typeof item === 'object' && typeof item.fingerprint === 'string' &&
         item.lesson && typeof item.lesson === 'object' && !Array.isArray(item.lesson)
-      ).slice(0, historyLimit) : [];
+      ) : [];
     } catch { return []; }
   }
   function writeGameHistory(id, items) {
     try {
-      localStorage.setItem(historyStorageKey(id), JSON.stringify(items.slice(0, historyLimit)));
+      localStorage.setItem(historyStorageKey(id), JSON.stringify(items));
       return true;
     } catch { return false; }
   }
@@ -544,7 +543,7 @@
     const found = history.find(item => item.fingerprint === fingerprint);
     const entry = found || { fingerprint, lesson, label: lessonHistoryLabel(lesson), lastPlayed: 0 };
     entry.lastPlayed = Date.now();
-    const next = [entry, ...history.filter(item => item.fingerprint !== fingerprint)].slice(0, historyLimit);
+    const next = [entry, ...history.filter(item => item.fingerprint !== fingerprint)];
     if (!writeGameHistory(id, next)) {
       const note = document.getElementById('history-storage-warning');
       if (note) note.hidden = false;
@@ -584,9 +583,22 @@
       remove.className = 'game-history-remove';
       remove.setAttribute('aria-label', 'Remove saved lesson ' + (item.label || lessonHistoryLabel(item.lesson)));
       remove.textContent = '×';
-      remove.addEventListener('click', () => {
-        const next = readGameHistory(id).filter(saved => saved.fingerprint !== item.fingerprint);
-        if (writeGameHistory(id, next)) renderGameHistory(id);
+      remove.addEventListener('click', async () => {
+        if(remove.disabled)return;
+        remove.disabled=true;
+        try{
+          if(lessonHistoryOwner){
+            if(!window.GoLingoCloud?.isSignedIn()||!window.GoLingoCloud.deleteHistory)throw Error('Reconnect your account before deleting.');
+            const ok=await window.GoLingoCloud.deleteHistory(id,item.lesson);
+            if(ok===false&&window.GoLingoCloudLastError)throw Error(window.GoLingoCloudLastError);
+          }else{
+            const next=readGameHistory(id).filter(saved=>saved.fingerprint!==item.fingerprint);
+            if(!writeGameHistory(id,next))throw Error('Device storage could not be updated.');
+            renderGameHistory(id);
+          }
+        }catch(error){
+          const feedback=document.createElement('small');feedback.className='game-row-feedback';feedback.setAttribute('role','alert');feedback.textContent=error.message;row.append(feedback);
+        }finally{remove.disabled=false;}
       });
       if (window.GoLingoCloud?.isSignedIn()) {
         const state = window.GoLingoCloud.publicationStatus(id, item.lesson);
