@@ -7,6 +7,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
   <meta name="theme-color" content="#a9e9f8" />
   <meta name="description" content="Pogo Penguin — hop across ice floes and learn languages with GoLingo vocabulary." />
+  <meta name="pogo-audio-build" content="word-loop-20261130-r2" />
   <title>Pogo Penguin — GoLingo Language Adventure</title>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Nunito:wght@600;700;800;900&display=swap');
@@ -136,7 +137,7 @@
       <p>Paste the JSON from GoLingo. Every word keeps its own translation and pronunciation language.</p>
       <textarea id="jsonInput" spellcheck="false" aria-label="GoLingo vocabulary JSON" placeholder='{"primaryLanguage":"en","learningLanguage":"ja","words":[{"id":"101","word":"水","translation":"water"}]}'></textarea>
       <div class="settingLine"><label for="showTranslationSetting">Show translation after landing</label><input id="showTranslationSetting" type="checkbox" checked /></div>
-      <div class="settingLine"><label for="repeatSetting">Repeat spoken word automatically</label><input id="repeatSetting" type="checkbox" checked /></div>
+      <div class="settingLine"><label for="repeatSetting">Repeat word until next landing</label><input id="repeatSetting" type="checkbox" checked /></div>
       <div class="settingLine"><label for="easySetting">Easy mode · ice never breaks</label><input id="easySetting" type="checkbox" checked /></div>
     <div class="settingsActions"><button class="primary" id="loadWords">LOAD WORDS</button><button class="secondaryBtn" id="exportBasket">EXPORT BASKET</button></div>
       <p id="importStatus" role="status">16 sample Japanese words are ready to play.</p>
@@ -182,7 +183,7 @@
     ].map(([word,translation],i)=>({id:String(i+1),word,translation}));
     let vocabulary=DEMO_WORDS,learningLanguage='ja',primaryLanguage='en';
     let showTranslation=true,repeatSpeech=true,easyMode=true,pausedFrom='title';
-    let collected=[],seenWords=new Set(),speechToken=0,speechTimer=null,activeWordAudio=null,audioWordIndex=-1;
+    let collected=[],seenWords=new Set(),audioWordIndex=-1;
     const wordTextures=new Map();
     const LANGUAGES={ja:'ja-JP',zh:'zh-CN',ko:'ko-KR',en:'en-US',es:'es-ES',fr:'fr-FR',de:'de-DE',pt:'pt-PT',it:'it-IT',vi:'vi-VN',ru:'ru-RU',ar:'ar-SA',hi:'hi-IN',th:'th-TH',uk:'uk-UA',nl:'nl-NL',sv:'sv-SE'};
     const wordAt=index=>vocabulary[Math.max(0,index)%vocabulary.length];
@@ -221,12 +222,142 @@
       ui.translationToggle.setAttribute('aria-label',showTranslation?'Hide translation':'Show translation');
       ui.wordDock.classList.toggle('hidden',playState==='title'||playState==='gameover');
     }
-    function stopSpeech(){
-      speechToken++;audioWordIndex=-1;
-      if(speechTimer!==null){clearTimeout(speechTimer);speechTimer=null;}
-      if(activeWordAudio){activeWordAudio.pause();activeWordAudio.src='';activeWordAudio=null;}
-      try{window.speechSynthesis?.cancel();}catch(e){}
+    // WORD_SPEAKER_BEGIN
+    // Own exactly one word session and one playback cycle. A missed native
+    // completion event must not silence the word for the rest of the landing.
+    function createWordSpeaker({canPlay,shouldRepeat,repeatDelay=500}){
+      const synth=window.speechSynthesis;
+      let session=null,cycle=null,repeatTimer=null,watchTimer=null;
+      let utterance=null,media=null,mediaSource='';
+      const owns=run=>session===run.session&&cycle===run;
+      function clearPlayback(cancelSpeech=false){
+        cycle=null; // Invalidate callbacks before pause/cancel can fire them.
+        if(watchTimer!==null){clearTimeout(watchTimer);watchTimer=null;}
+        if(utterance){utterance.onstart=utterance.onboundary=utterance.onend=utterance.onerror=null;utterance=null;}
+        if(media){
+          media.onended=media.onerror=media.onplaying=media.ontimeupdate=null;
+          try{media.pause();}catch(e){}
+        }
+        if(cancelSpeech)try{synth?.cancel();}catch(e){}
+      }
+      function stop(){
+        session=null;
+        if(repeatTimer!==null){clearTimeout(repeatTimer);repeatTimer=null;}
+        clearPlayback(true);
+      }
+      function finish(run,{blocked=false,cancel=false}={}){
+        if(!owns(run))return;
+        clearPlayback(cancel);
+        if(!canPlay()){stop();return;}
+        session.needsGesture=blocked;
+        if(!blocked&&shouldRepeat()){
+          const owner=session;
+          repeatTimer=setTimeout(()=>{
+            if(session!==owner)return;
+            repeatTimer=null;
+            play();
+          },repeatDelay);
+        }
+      }
+      function watch(run){
+        if(!owns(run))return;
+        if(!canPlay()){stop();return;}
+        const time=performance.now(),age=time-run.createdAt;
+        if(run.kind==='media'){
+          const position=media.currentTime||0;
+          if(position>run.position+.01){run.began=true;run.position=position;run.progressAt=time;}
+          if(media.ended){finish(run);return;}
+          // Do not cut off a long recording that is still making progress.
+          if(time-run.progressAt>10000){fallback(run);return;}
+        }else{
+          if(synth?.paused)try{synth.resume();}catch(e){}
+          if(synth?.speaking){run.began=true;run.idleAt=null;}
+          else if(run.began&&!synth?.pending){
+            run.idleAt??=time;
+            if(time-run.idleAt>=500){finish(run);return;}
+          }else run.idleAt=null;
+          // Missing onstart, a stranded queue, or a lost onend: recover with
+          // a fresh utterance, never stack another one on top of it.
+          if((!run.began&&age>4000)||age>Math.max(30000,session.text.length*650+15000)){
+            finish(run,{cancel:true});return;
+          }
+        }
+        watchTimer=setTimeout(()=>{if(!owns(run))return;watchTimer=null;watch(run);},250);
+      }
+      function newCycle(kind){
+        const time=performance.now();
+        cycle={session,kind,createdAt:time,progressAt:time,position:0,began:false,idleAt:null};
+        return cycle;
+      }
+      function speak(){
+        if(!session||!canPlay()){stop();return;}
+        const run=newCycle('tts');
+        try{
+          if(!synth||!window.SpeechSynthesisUtterance){finish(run);return;}
+          const u=new window.SpeechSynthesisUtterance(session.text);
+          utterance=u; // Retain it until completion, including on mobile Safari.
+          u.lang=session.language;u.rate=.84;u.pitch=1.04;u.volume=1;
+          const voices=synth.getVoices?.()||[],lang=session.language.toLowerCase();
+          const voice=voices.find(v=>v.lang.toLowerCase()===lang)||voices.find(v=>v.lang.toLowerCase().split('-')[0]===lang.split('-')[0]);
+          if(voice)u.voice=voice;
+          u.onstart=()=>{if(owns(run)){run.began=true;run.idleAt=null;}};
+          u.onboundary=()=>{if(owns(run)){run.began=true;run.idleAt=null;}};
+          u.onend=()=>finish(run);
+          u.onerror=e=>finish(run,{blocked:e.error==='not-allowed',cancel:true});
+          synth.resume();synth.speak(u);
+          if(owns(run))watchTimer=setTimeout(()=>{if(!owns(run))return;watchTimer=null;watch(run);},250);
+        }catch(error){finish(run,{blocked:error.name==='NotAllowedError',cancel:true});}
+      }
+      function fallback(run){
+        if(!owns(run))return; // An old play() rejection cannot touch new audio.
+        session.mediaFailed=true;
+        clearPlayback(true);
+        speak();
+      }
+      function play(){
+        if(!session||!canPlay()){stop();return;}
+        if(cycle||session.needsGesture)return;
+        if(!session.audioUrl||session.mediaFailed){speak();return;}
+        const run=newCycle('media');
+        try{
+          // Reuse the element activated by Start instead of making a new
+          // autoplay-restricted element for every repetition.
+          media??=new window.Audio();media.preload='auto';media.playsInline=true;media.loop=false;
+          if(mediaSource!==session.audioUrl){mediaSource=session.audioUrl;media.src=mediaSource;}
+          try{media.currentTime=0;}catch(e){}
+          media.onplaying=()=>{if(owns(run)){run.began=true;run.progressAt=performance.now();}};
+          media.ontimeupdate=()=>{
+            if(owns(run)&&media.currentTime>run.position+.01){run.began=true;run.position=media.currentTime;run.progressAt=performance.now();}
+          };
+          media.onended=()=>finish(run);
+          media.onerror=()=>fallback(run);
+          const pending=media.play();
+          pending?.catch(()=>fallback(run));
+          if(owns(run))watchTimer=setTimeout(()=>{if(!owns(run))return;watchTimer=null;watch(run);},250);
+        }catch(error){fallback(run);}
+      }
+      function start({text,language,audioUrl=''}){
+        stop();
+        if(!text||!canPlay())return;
+        session={text:String(text),language:language||'en-US',audioUrl,mediaFailed:false,needsGesture:false};
+        play();
+      }
+      function recover(fromGesture=false){
+        if(!session)return false;
+        if(!canPlay()){stop();return false;}
+        if(synth?.paused)try{synth.resume();}catch(e){}
+        if(fromGesture&&(session.needsGesture||(cycle?.kind==='tts'&&!cycle.began&&performance.now()-cycle.createdAt>250))){
+          if(repeatTimer!==null){clearTimeout(repeatTimer);repeatTimer=null;}
+          clearPlayback(true);session.needsGesture=false;play();
+        }else if(!cycle&&repeatTimer===null&&!session.needsGesture&&shouldRepeat())play();
+        return true;
+      }
+      return {start,stop,recover};
     }
+    // WORD_SPEAKER_END
+    const speechActive=()=>!muted&&!document.hidden&&['playing','charging','jumping'].includes(playState);
+    const wordSpeaker=createWordSpeaker({canPlay:speechActive,shouldRepeat:()=>repeatSpeech,repeatDelay:500});
+    function stopSpeech(){audioWordIndex=-1;wordSpeaker.stop();}
     function setEasyMode(enabled){
       easyMode=!!enabled;
       $('modeBtn').textContent=easyMode?'EASY ✓':'CHALLENGE';
@@ -237,27 +368,11 @@
       try{localStorage.setItem('pogo-penguin-easy-mode',easyMode?'true':'false');}catch(e){}
     }
     function playWordFor(index,force=false){
-      const w=wordAt(index);if(!w||muted)return;
-      if(!force&&audioWordIndex===index)return;
-      stopSpeech();audioWordIndex=index;
-      const token=speechToken;
-      const schedule=()=>{if(token!==speechToken)return;if(repeatSpeech&&['playing','charging','jumping'].includes(playState))speechTimer=setTimeout(play,1050);};
-      const speakTTS=()=>{
-        if(token!==speechToken||muted)return;
-        try{
-          if(!('speechSynthesis'in window)||!('SpeechSynthesisUtterance'in window)){schedule();return;}
-          const u=new SpeechSynthesisUtterance(w.word),short=learningLanguage.toLowerCase().split('-')[0];
-          u.lang=LANGUAGES[short]||learningLanguage;u.rate=.84;u.pitch=1.04;u.volume=1;
-          u.onend=schedule;u.onerror=schedule;
-          window.speechSynthesis.resume();window.speechSynthesis.speak(u);
-        }catch(e){schedule();}
-      };
-      const play=()=>{
-        if(token!==speechToken||muted)return;
-        if(w.audioUrl){try{const a=new Audio(w.audioUrl);activeWordAudio=a;let fellBack=false;const fallback=()=>{if(fellBack)return;fellBack=true;activeWordAudio=null;speakTTS();};a.onended=schedule;a.onerror=fallback;a.play().catch(fallback);return;}catch(e){}}
-        speakTTS();
-      };
-      play();
+      const w=wordAt(index);if(!w||!speechActive())return;
+      if(!force&&audioWordIndex===index&&wordSpeaker.recover())return;
+      audioWordIndex=index;
+      const short=learningLanguage.toLowerCase().split('-')[0];
+      wordSpeaker.start({text:w.word,language:LANGUAGES[short]||learningLanguage,audioUrl:w.audioUrl});
     }
     function collectWord(index,award=25){
       const key=index%vocabulary.length;
@@ -506,7 +621,7 @@
     function sfx(kind){if(kind==='jump'){tone(350,.15,'sine',.065,670);tone(170,.12,'triangle',.035,250,.045);}else if(kind==='land'){tone(180,.11,'triangle',.075,87);}else if(kind==='perfect'){tone(570,.18,'sine',.075,760);tone(860,.2,'sine',.064,1100,.11);}else if(kind==='fish'){tone(800,.10,'sine',.05,1050);tone(1150,.20,'sine',.055,1500,.09);}else if(kind==='fail'){tone(280,.28,'sawtooth',.045,85);}else if(kind==='crack'){tone(190,.15,'triangle',.035,110);}}
     ui.sound.onclick=()=>{
       muted=!muted;ui.sound.textContent=muted?'♪̸':'♫';ui.sound.setAttribute('aria-label',muted?'Unmute sound':'Mute sound');
-      if(muted)stopSpeech();else{wakeAudio();if(['playing','charging'].includes(playState))playWordFor(current.index);}
+      if(muted)stopSpeech();else{wakeAudio();if(speechActive()&&current)playWordFor(current.index);}
     };
 
     const updateScore=()=>{ui.score.textContent=score.toLocaleString();if(score>best){best=score;ui.best.textContent='BEST '+best.toLocaleString();try{localStorage.setItem('pogo-penguin-best',String(best));}catch(e){}}};
@@ -693,7 +808,7 @@
     function closeLearningSettings(){
       ui.wordsPanel.classList.add('hidden');playState=pausedFrom;
       updateWordCard();
-      if(['playing','charging'].includes(playState)&&current&&!muted){wakeAudio();playWordFor(current.index);}
+      if(speechActive()&&current){wakeAudio();playWordFor(current.index);}
     }
     $('bookBtn').addEventListener('click',openLearningSettings);
     $('titleWords').addEventListener('click',openLearningSettings);
@@ -712,8 +827,22 @@
     $('repeatSetting').addEventListener('change',e=>{
       repeatSpeech=e.target.checked;
       if(!repeatSpeech)stopSpeech();
-      else if(['playing','charging'].includes(playState)&&current)playWordFor(current.index);
+      else if(speechActive()&&current)playWordFor(current.index);
     });
+    // Reuse ordinary game gestures if the browser suspended/restricted audio.
+    // Healthy playback is left alone: aiming must never restart every word.
+    function recoverWordOnGesture(){
+      if(!speechActive()||!current)return;
+      if(audioWordIndex!==current.index||!wordSpeaker.recover(true))playWordFor(current.index);
+    }
+    document.addEventListener('pointerup',recoverWordOnGesture,{capture:true,passive:true});
+    document.addEventListener('keydown',recoverWordOnGesture,{capture:true});
+    document.addEventListener('visibilitychange',()=>{
+      if(document.hidden)stopSpeech();
+      else if(speechActive()&&current)playWordFor(current.index);
+    });
+    window.addEventListener('pagehide',stopSpeech);
+    window.addEventListener('pageshow',()=>{if(speechActive()&&current)playWordFor(current.index);});
     $('loadWords').addEventListener('click',()=>{
       try{const n=setVocabulary(ui.jsonInput.value,'pasted');ui.importStatus.textContent=`✓ Loaded ${n} words. Close this window to play!`;}
       catch(error){ui.importStatus.textContent='⚠ '+error.message;}
@@ -758,3 +887,4 @@
   </script>
 </body>
 </html>
+
