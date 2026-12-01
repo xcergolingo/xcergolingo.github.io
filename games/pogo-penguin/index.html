@@ -7,7 +7,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
   <meta name="theme-color" content="#a9e9f8" />
   <meta name="description" content="Pogo Penguin — hop across ice floes and learn languages with GoLingo vocabulary." />
-  <meta name="pogo-audio-build" content="long-sentence-20261201-r5" />
+  <meta name="pogo-audio-build" content="repeat-completion-20261201-r6" />
   <title>Pogo Penguin — GoLingo Language Adventure</title>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Nunito:wght@600;700;800;900&display=swap');
@@ -246,6 +246,7 @@
       const synth=window.speechSynthesis;
       let session=null,cycle=null,repeatTimer=null,watchTimer=null;
       let utterance=null,primer=null,speechPrimed=false,media=null,mediaSource='';
+      let completionFence=null,fenceTimer=null,pendingNativeTail=false;
       const owns=run=>session===run.session&&cycle===run;
       const part=()=>session?.parts[session.partIndex];
       function report(status,reason=''){
@@ -253,6 +254,51 @@
       }
       function releasePrimer(){
         if(primer){primer.onend=primer.onerror=null;primer=null;}
+      }
+      function releaseFence(marker=completionFence){
+        if(!marker)return;
+        marker.utterance.onstart=marker.utterance.onend=marker.utterance.onerror=null;
+        if(completionFence===marker){
+          completionFence=null;
+          if(fenceTimer!==null){clearTimeout(fenceTimer);fenceTimer=null;}
+        }
+      }
+      function retireCompletedFence(run){
+        const marker=completionFence;
+        if(!marker||marker.run!==run)return;
+        // Usually this tiny silent marker finishes by itself. If its own end
+        // callback is lost, clear ONLY this drained tail during the repeat gap.
+        // Never do this after inferred idle: the original may still be audible.
+        if(fenceTimer!==null)clearTimeout(fenceTimer);
+        const timer=setTimeout(()=>{
+          if(fenceTimer!==timer||completionFence!==marker)return;
+          fenceTimer=null;
+          if(cycle)return;
+          releaseFence(marker);
+          try{synth?.cancel();}catch(e){}
+        },Math.min(250,Math.max(0,repeatDelay-150)));
+        fenceTimer=timer;
+      }
+      function queueCompletionFence(run,audible){
+        if(!owns(run)||completionFence)return;
+        let marker=null;
+        try{
+          const u=new window.SpeechSynthesisUtterance('1');
+          u.volume=0;u.rate=10;u.pitch=1;u.lang=audible.lang;
+          if(audible.voice)u.voice=audible.voice;
+          marker={run,utterance:u};completionFence=marker;
+          // Native speech is ordered. Starting this marker proves the preceding
+          // utterance drained even when its JavaScript onend callback was lost.
+          u.onstart=()=>{if(completionFence===marker&&owns(run))finish(run,{drained:true});};
+          u.onend=()=>{
+            if(completionFence!==marker)return;
+            releaseFence(marker);
+            if(owns(run))finish(run,{drained:true});
+          };
+          // Rejection of a marker is NOT completion of the audible utterance.
+          u.onerror=()=>{if(completionFence===marker)releaseFence(marker);};
+          synth.speak(u);
+        }catch(e){if(marker)releaseFence(marker);}
       }
       // Must be called synchronously from Start / an ordinary user gesture.
       // AudioContext and HTML Audio activation do not activate speech synthesis.
@@ -270,7 +316,7 @@
         }catch(e){releasePrimer();return false;}
       }
       function clearPlayback(cancelSpeech=false,preservePrimer=false){
-        const hadSpeech=!!utterance,hadPrimer=!!primer;
+        const hadSpeech=!!utterance,hadPrimer=!!primer,hadFence=!!completionFence,hadNativeTail=pendingNativeTail;
         cycle=null; // Invalidate every old callback before native cancellation.
         if(watchTimer!==null){clearTimeout(watchTimer);watchTimer=null;}
         if(utterance){utterance.onstart=utterance.onboundary=utterance.onmark=utterance.onpause=utterance.onresume=utterance.onend=utterance.onerror=null;utterance=null;}
@@ -278,7 +324,9 @@
           media.onended=media.onerror=media.onplaying=media.ontimeupdate=null;
           try{media.pause();}catch(e){}
         }
-        if(cancelSpeech&&(hadSpeech||(hadPrimer&&!preservePrimer))){
+        if(cancelSpeech&&(hadSpeech||hadFence||hadNativeTail||(hadPrimer&&!preservePrimer))){
+          pendingNativeTail=false;
+          releaseFence();
           releasePrimer();
           try{synth?.cancel();}catch(e){}
           return true;
@@ -301,11 +349,17 @@
           repeatTimer=null;play();
         },delay);
       }
-      function finish(run,{blocked=false,unavailable=false,cancel=false,retry=false,reason=''}={}){
+      function finish(run,{blocked=false,unavailable=false,cancel=false,retry=false,reason='',drained=false,inferred=false}={}){
         if(!owns(run))return;
         if(!blocked&&!unavailable&&!retry)run.part.resumeAt=0;
         clearPlayback(cancel);
         if(!canPlay()){stop();return;}
+        if(inferred){
+          // Do not let a marker whose callbacks were lost disable all future
+          // markers. Keep cancellation ownership through the inter-item gap.
+          pendingNativeTail=true;releaseFence();
+        }else if(drained)pendingNativeTail=false;
+        if(drained&&!blocked&&!unavailable&&!retry)retireCompletedFence(run);
         if(unavailable){session.unavailable=true;report('unavailable',reason);return;}
         if(blocked||retry){
           if(retry)session.failures++;
@@ -321,6 +375,10 @@
           return; // Failure must never skip the word or sentence.
         }
         session.failures=0;session.needsGesture=false;
+        // Idle fallback never proves that a buggy native busy flag was right.
+        // If the next item queues behind still-audible speech, do not let its
+        // shorter cold-start watchdog cancel that older, long utterance.
+        session.upstreamGraceUntil=inferred?performance.now()+run.speechBudget:0;
         const last=session.partIndex===session.parts.length-1;
         if(last&&!shouldRepeat()){session.complete=true;report('complete');return;}
         session.partIndex=last?0:session.partIndex+1;
@@ -331,7 +389,8 @@
         if(!owns(run))return;
         const first=!run.began;
         run.began=true;run.idleAt=null;run.progressAt=performance.now();
-        if(run.kind==='tts')speechPrimed=true;
+        run.upstreamGraceUntil=0;session.upstreamGraceUntil=0;
+        if(run.kind==='tts'){speechPrimed=true;pendingNativeTail=false;}
         if(first)report('playing');
       }
       function rememberPosition(run,event){
@@ -361,7 +420,8 @@
         // for an eventless sentence to finish; a truly stuck queue is finite.
         if(synth?.speaking||synth?.pending)run.everNativeBusy=true;
         // A transient false flag must not shorten grace already granted.
-        return run.everNativeBusy?Math.max(run.startTimeout,run.speechBudget):run.startTimeout;
+        const ownGrace=run.everNativeBusy?Math.max(run.startTimeout,run.speechBudget):run.startTimeout;
+        return Math.max(ownGrace,(run.upstreamGraceUntil||0)-run.createdAt);
       }
       function watch(run){
         if(!owns(run))return;
@@ -382,16 +442,14 @@
           if(!run.began&&age>startDeadline(run)){
             finish(run,{cancel:true,retry:true,reason:'voice-did-not-start'});return;
           }
-          if(run.began&&!synth?.speaking&&!synth?.pending){
+          if((run.began||run.everNativeBusy)&&!synth?.speaking&&!synth?.pending&&!synth?.paused){
             run.idleAt??=time;
-            // A short flag gap is not completion. Prefer onend; only use the
-            // missing-end fallback after sustained idle with no speech events.
-            if(time-run.idleAt>=8000&&time-run.progressAt>=8000){
-              // Retry a newly reported mid-sentence position once. If a final
-              // recovered suffix ends without onend or further positions, let
-              // stable idle finish it rather than replaying that tail forever.
-              const unfinished=(run.part.resumeAt||0)>run.baseOffset;
-              finish(run,unfinished?{cancel:true,retry:true,reason:'voice-interrupted'}:{});return;
+            // Last-resort fallback if BOTH completion callbacks were missed.
+            // A normal word boundary does not mean speech was interrupted.
+            // Finish without canceling: if flags were wrong, the next item is
+            // safely queued behind native speech, never used to cut it short.
+            if(time-run.idleAt>=2000&&time-run.progressAt>=2000){
+              finish(run,{inferred:true});return;
             }
           }else run.idleAt=null;
           // Never impose an absolute duration limit on a progressing sentence.
@@ -405,7 +463,7 @@
         const time=performance.now(),item=part(),baseOffset=item.resumeAt||0,text=item.text.slice(baseOffset);
         // The very first pass must tolerate a cold voice, too. These generous
         // limits guard silence, not normal sentence length or punctuation gaps.
-        cycle={session,part:item,kind,baseOffset,text,createdAt:time,progressAt:time,position:0,began:false,everNativeBusy:false,idleAt:null,startTimeout:Math.min(20000,12000+session.failures*2000),speechBudget:Math.max(45000,text.length*1000+15000)};
+        cycle={session,part:item,kind,baseOffset,text,createdAt:time,progressAt:time,position:0,began:false,everNativeBusy:false,idleAt:null,upstreamGraceUntil:session.upstreamGraceUntil||0,startTimeout:Math.min(20000,12000+session.failures*2000),speechBudget:Math.max(45000,text.length*1000+15000)};
         report('starting');return cycle;
       }
       function speak(){
@@ -428,10 +486,11 @@
           u.onmark=e=>speechProgress(run,e);
           u.onpause=e=>{if(owns(run)){rememberPosition(run,e);run.progressAt=performance.now();run.idleAt=null;}};
           u.onresume=e=>speechProgress(run,e);
-          u.onend=()=>finish(run);
+          u.onend=()=>finish(run,{drained:true});
           u.onerror=e=>{rememberPosition(run,e);finish(run,{blocked:e?.error==='not-allowed',cancel:true,retry:true,reason:e?.error||'voice-error'});};
           if(synth.paused)synth.resume();
           synth.speak(u);
+          if(owns(run))queueCompletionFence(run,u);
           if(owns(run))watchTimer=setTimeout(()=>{if(!owns(run))return;watchTimer=null;watch(run);},250);
         }catch(error){
           finish(run,{blocked:error.name==='NotAllowedError',cancel:true,retry:true,reason:error.name||'voice-error'});
@@ -446,7 +505,10 @@
         if(!session||!canPlay()){stop();return;}
         if(cycle||session.needsGesture||session.unavailable||session.complete)return;
         const item=part();
-        if(!item.audioUrl||item.mediaFailed){speak();return;}
+        // HTML Audio has a separate queue. After inferred-only TTS completion,
+        // use TTS for the next part so it stays behind any still-audible tail.
+        // Do not mark its recording failed: normal later rounds still use it.
+        if(pendingNativeTail||!item.audioUrl||item.mediaFailed){speak();return;}
         const run=newCycle('media');
         try{
           media??=new window.Audio();media.preload='auto';media.playsInline=true;media.loop=false;
