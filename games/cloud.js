@@ -395,14 +395,18 @@
     }
   }
 
-  const community={rows:[],visible:1};
+  const community={rows:[],visible:3,loaded:false,pending:false,error:'',request:0,searchText:new Map()};
+  const gameCommunityLists=new Map();
   const communitySearch=document.getElementById('community-search');
   const communityGame=document.getElementById('community-game');
   const communityLearning=document.getElementById('community-learning');
   const communityNative=document.getElementById('community-native');
   const communityGroup=document.getElementById('community-group');
   const communityMore=document.getElementById('community-more');
+  const communityAll=document.getElementById('community-all');
+  const communityLess=document.getElementById('community-less');
   const communityCount=document.getElementById('community-count');
+  communityCount.tabIndex=-1;
   const langFallback={en:'English',it:'Italian',ja:'Japanese',zh:'Chinese',es:'Spanish',
     fr:'French',de:'German',pt:'Portuguese',ko:'Korean',vi:'Vietnamese',ru:'Russian',
     ar:'Arabic',hi:'Hindi',th:'Thai',uk:'Ukrainian',nl:'Dutch',id:'Indonesian',
@@ -444,9 +448,8 @@
       .filter(Boolean).slice(0,3).join(' · ')||'Language lesson';
   }
   function searchable(row){
-    const wordText=counts.flatMap(field=>Array.isArray(row.lesson_json?.[field])?row.lesson_json[field]:[])
-      .map(v=>typeof v==='string'?v:Object.values(v||{}).filter(x=>typeof x==='string').join(' ')).join(' ');
-    return [row.title,gameTitle(row.game_id),languagePair(row.lesson_json),wordText].join(' ').toLocaleLowerCase();
+    return [row.title,gameTitle(row.game_id),languagePair(row.lesson_json),
+      window.GoLingoLessonLists.textForLesson(row.lesson_json)].join(' ');
   }
   function populate(select,values,label){
     const prior=select.value;
@@ -457,8 +460,9 @@
     select.value=vals.includes(prior)?prior:'';
   }
   function renderCommunity(){
+    const focused=document.activeElement;
     let rows=community.rows.filter(row=>
-      (!communitySearch.value.trim()||searchable(row).includes(communitySearch.value.trim().toLocaleLowerCase())) &&
+      window.GoLingoLessonLists.matches(community.searchText.get(row.id)||searchable(row),communitySearch.value) &&
       (!communityGame.value||row.game_id===communityGame.value) &&
       (!communityLearning.value||learning(row.lesson_json)===communityLearning.value) &&
       (!communityNative.value||native(row.lesson_json)===communityNative.value));
@@ -485,47 +489,141 @@
       actions.append(play,shareAction(item.id,item.title||lessonText(item.lesson_json),item.game_id));
       li.append(text,actions);sharedList.append(li);
     }
-    if(!rows.length){const empty=document.createElement('li');empty.className='community-empty';empty.textContent=community.rows.length?'No matching lessons.':'No public lessons yet.';sharedList.append(empty)}
-    communityCount.textContent='Showing '+count+' of '+rows.length+' published lessons';
+    if(!rows.length){
+      const empty=document.createElement('li');empty.className='community-empty';
+      empty.textContent=community.rows.length?'No matching lessons.':community.pending?'Loading community lessons…':
+        community.error?'Community lessons could not be loaded. Tap Refresh to try again.':
+        community.loaded?'No public lessons yet.':'Community lessons have not loaded yet.';
+      sharedList.append(empty);
+    }
+    const showing='Showing '+count+' of '+rows.length+' '+
+      (community.pending||community.error?'previously loaded':'published')+' lessons';
+    communityCount.textContent=community.pending
+      ? 'Loading community lessons…'+(community.loaded?' '+showing+'.':'')
+      : community.error
+        ? 'Community refresh failed: '+community.error+'. '+(community.loaded?showing+'. ':'')+'Tap Refresh to retry.'
+        : showing;
     communityMore.hidden=count>=rows.length;
-    communityMore.textContent='More · next '+Math.min(3,rows.length-count);
+    communityMore.textContent='Show '+Math.min(3,rows.length-count)+' more';
+    communityMore.disabled=community.pending;
+    if(communityAll){communityAll.hidden=count>=rows.length;communityAll.disabled=community.pending;}
+    if(communityLess){communityLess.hidden=count<=3;communityLess.disabled=community.pending;}
+    sharedList.setAttribute('aria-busy',String(community.pending));
+    if([communityMore,communityAll,communityLess].includes(focused)&&focused.hidden){
+      (communityLess&&!communityLess.hidden?communityLess:!communityMore.hidden?communityMore:communityCount).focus({preventScroll:true});
+    }
   }
-  function communityReset(){community.visible=1;renderCommunity()}
+  function communityReset(){community.visible=3;renderCommunity()}
   communitySearch.addEventListener('input',communityReset);
+  communitySearch.addEventListener('search',communityReset);
+  communitySearch.addEventListener('keydown',event=>{
+    if(event.key==='Escape'&&communitySearch.value){event.preventDefault();communitySearch.value='';communityReset();}
+  });
   for(const select of [communityGame,communityLearning,communityNative,communityGroup])
     select.addEventListener('change',communityReset);
   communityMore.addEventListener('click',()=>{community.visible+=3;renderCommunity()});
+  communityAll?.addEventListener('click',()=>{community.visible=Infinity;renderCommunity()});
+  communityLess?.addEventListener('click',communityReset);
 
-  async function refreshCommunity() {
-    const {data,error}=await publicDb.from(tableName)
-      .select('id,game_id,title,lesson_json,last_played_at')
-      .eq('is_public',true).order('last_played_at',{ascending:false}).limit(200);
-    if(error){sharedList.textContent='Community lessons unavailable: '+error.message;communityMore.hidden=true;return}
-    const entries=(data||[]).filter(item=>validId(item.game_id) &&
-      !!document.getElementById(item.game_id) && item.lesson_json);
-    community.rows=entries;
-    populate(communityGame,entries.map(item=>item.game_id),gameTitle);
-    populate(communityLearning,entries.map(item=>learning(item.lesson_json)),langName);
-    populate(communityNative,entries.map(item=>native(item.lesson_json)),langName);
-    communityReset();
-    // Each game still offers an optional, collapsed list of its public lessons.
+  function communityPanelStatus(){
+    for(const {panel,message} of gameCommunityLists.values()){
+      panel.setAttribute('aria-busy',String(community.pending));
+      message.hidden=!community.pending&&!community.error;
+      message.textContent=community.pending?'Refreshing community lessons. Showing the last loaded list.':
+        community.error?'Could not refresh community lessons. Showing the last loaded list; use Community Refresh to retry.':'';
+    }
+  }
+  function renderGameCommunity(entries){
+    const byGame=new Map();
+    for(const entry of entries){
+      if(!byGame.has(entry.game_id))byGame.set(entry.game_id,[]);
+      byGame.get(entry.game_id).push(entry);
+    }
+    // Keep each panel and its controls alive so refreshes preserve open,
+    // search, focus and pagination state. New panels stay collapsed.
     for(const card of installedCards()){
       const copy=card.querySelector('.game-copy');if(!copy)continue;
-      let panel=copy.querySelector('.game-community');
-      const matches=entries.filter(item=>item.game_id===card.id);
-      if(!matches.length){panel?.remove();continue}
-      if(!panel){panel=document.createElement('details');panel.className='game-community';copy.append(panel)}
-      panel.replaceChildren();
-      const summary=document.createElement('summary');summary.textContent='Community lessons · '+matches.length+' shared';panel.append(summary);
-      const list=document.createElement('ul');list.className='game-community-list';
-      for(const item of matches.slice(0,25)){
-        const li=document.createElement('li');
-        const label=document.createElement('span');
-        label.textContent=languagePair(item.lesson_json)+' · '+humanLessonTitle(item);
-        const play=makeButton('Play',()=>{try{window.GoLingoPlaySavedLesson?.(item.game_id,item.lesson_json)}catch(error){showError(error)}},'cloud-row-action');
-        li.append(label,play,shareAction(item.id,item.title||lessonText(item.lesson_json),item.game_id));list.append(li);
+      const matches=byGame.get(card.id)||[];
+      let view=gameCommunityLists.get(card.id);
+      if(!view&&!matches.length)continue;
+      if(!view){
+        const panel=document.createElement('details');panel.className='game-community';
+        const summary=document.createElement('summary');
+        const message=document.createElement('p');message.className='lesson-list-status';
+        message.setAttribute('role','status');message.hidden=true;
+        const list=document.createElement('ul');list.className='game-community-list';
+        panel.append(summary,message,list);copy.append(panel);
+        const pager=window.GoLingoLessonLists.create({
+          panel,list,label:'community lessons',
+          searchText:item=>community.searchText.get(item.id)||searchable(item),
+          emptyText:'No matching community lessons.',
+          renderItem:item=>{
+            const li=document.createElement('li');
+            const label=document.createElement('span');
+            label.textContent=languagePair(item.lesson_json)+' · '+humanLessonTitle(item);
+            const play=makeButton('Play',()=>{try{window.GoLingoPlaySavedLesson?.(item.game_id,item.lesson_json)}catch(error){showError(error)}},'cloud-row-action');
+            li.append(label,play,shareAction(item.id,item.title||lessonText(item.lesson_json),item.game_id));
+            return li;
+          }
+        });
+        view={panel,summary,message,pager};gameCommunityLists.set(card.id,view);
       }
-      panel.append(list);
+      view.panel.hidden=!matches.length;
+      view.summary.textContent='Community lessons · '+matches.length+' shared';
+      view.pager.setItems(matches);
+    }
+  }
+  async function fetchCommunity(request){
+    const supported=new Set(installedCards().map(card=>card.id).filter(validId));
+    if(!supported.size)return [];
+    const rows=[],seen=new Set(),pageSize=200;
+    for(let offset=0;;){
+      const {data,error}=await publicDb.from(tableName)
+        .select('id,game_id,title,lesson_json,last_played_at')
+        .eq('is_public',true).in('game_id',[...supported])
+        .order('last_played_at',{ascending:false}).order('id',{ascending:true})
+        .range(offset,offset+pageSize-1);
+      if(request!==community.request)return null;
+      if(error)throw error;
+      if(!Array.isArray(data))throw Error('The community response was incomplete');
+      if(!data.length)return rows;
+      let newIds=0;
+      for(const item of data){
+        if(!item?.id||seen.has(item.id))continue;
+        seen.add(item.id);newIds++;
+        if(supported.has(item.game_id)&&item.lesson_json)rows.push(item);
+      }
+      if(!newIds)throw Error('Could not finish loading all community lessons');
+      // Continue until an empty page, even if the server caps responses below
+      // pageSize. Advance by returned rows rather than skipping capped rows.
+      offset+=data.length;
+    }
+  }
+  async function refreshCommunity() {
+    const request=++community.request;
+    community.pending=true;community.error='';sharedRefresh.disabled=true;
+    renderCommunity();communityPanelStatus();
+    try{
+      const entries=await fetchCommunity(request);
+      if(request!==community.request)return false;
+      // Replace the snapshot only after every page succeeds. A failed later
+      // page must never make a partial result appear to be the complete list.
+      community.rows=entries;community.loaded=true;
+      community.searchText=new Map(entries.map(item=>[item.id,searchable(item)]));
+      populate(communityGame,entries.map(item=>item.game_id),gameTitle);
+      populate(communityLearning,entries.map(item=>learning(item.lesson_json)),langName);
+      populate(communityNative,entries.map(item=>native(item.lesson_json)),langName);
+      renderGameCommunity(entries);
+      return true;
+    }catch(error){
+      if(request!==community.request)return false;
+      community.error=error?.message||String(error);
+      return false;
+    }finally{
+      if(request===community.request){
+        community.pending=false;sharedRefresh.disabled=false;
+        renderCommunity();communityPanelStatus();
+      }
     }
   }
   const syncNow=disableWhileRunning(async ()=>{
@@ -723,3 +821,4 @@
       : 'Cloud is unavailable: '+error.message+'. Local lesson history still works.');
   }
 })();
+

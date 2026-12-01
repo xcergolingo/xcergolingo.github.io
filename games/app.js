@@ -484,6 +484,124 @@
     // pageshow refreshes the order on return, including the back/forward cache.
   }
 
+  // Shared browsing controls for saved and public lessons. Search always uses
+  // the complete list; paging only changes how many matching rows are shown.
+  let lessonListSequence = 0;
+  function lessonSearchText(lesson) {
+    const text = [];
+    const fields = ['title', 'name', 'description', 'word', 'text', 'phrase', 'sentence',
+      'translation', 'sentenceTranslation', 'translations', 'meaning', 'definition',
+      'primaryLanguage', 'learningLanguage', 'targetLanguage', 'nativeLanguage',
+      'translationLanguage', 'language', 'from', 'to'];
+    const arrays = ['words', 'sentences', 'phrases', 'items', 'entries'];
+    function strings(value) {
+      if (typeof value === 'string') text.push(value);
+      else if (Array.isArray(value)) value.forEach(strings);
+      else if (value && typeof value === 'object') Object.values(value).forEach(strings);
+    }
+    function content(value) {
+      if (typeof value === 'string') text.push(value);
+      else if (Array.isArray(value)) value.forEach(content);
+      else if (value && typeof value === 'object') {
+        fields.forEach(key => strings(value[key]));
+        arrays.forEach(key => { if (Array.isArray(value[key])) value[key].forEach(content); });
+      }
+    }
+    content(lesson);
+    return text.join(' ');
+  }
+  function lessonMatches(text, query) {
+    const indexed = normalizeSearch(text);
+    return normalizeSearch(query).trim().split(/\s+/).filter(Boolean).every(term => indexed.includes(term));
+  }
+  function createLessonList({panel, list, label, searchText, renderItem, emptyText = 'No lessons yet.'}) {
+    const pageSize = 3;
+    let records = [], visible = pageSize;
+    if (!list.id) list.id = 'lesson-list-' + (++lessonListSequence);
+    const tools = document.createElement('div');
+    tools.className = 'lesson-list-tools';
+    const searchLabel = document.createElement('label');
+    searchLabel.className = 'lesson-list-search-label';
+    const caption = document.createElement('span');
+    caption.textContent = 'Search ' + label;
+    const search = document.createElement('input');
+    search.type = 'search'; search.className = 'lesson-list-search';
+    search.placeholder = 'Words, sentences or translations';
+    search.autocomplete = 'off'; search.maxLength = 200;
+    search.setAttribute('autocapitalize', 'none');
+    search.spellcheck = false;
+    search.setAttribute('aria-controls', list.id);
+    searchLabel.append(caption, search);
+    const clear = document.createElement('button');
+    clear.type = 'button'; clear.className = 'lesson-list-clear';
+    clear.textContent = 'Clear'; clear.hidden = true;
+    clear.setAttribute('aria-label', 'Clear ' + label + ' search');
+    tools.append(searchLabel, clear);
+    panel.insertBefore(tools, list);
+    const pager = document.createElement('div');
+    pager.className = 'lesson-list-pagination';
+    const count = document.createElement('p');
+    count.className = 'lesson-list-count';
+    count.setAttribute('role', 'status');
+    count.setAttribute('aria-live', 'polite');
+    count.setAttribute('aria-atomic', 'true');
+    count.tabIndex = -1;
+    count.id = list.id + '-count';
+    search.setAttribute('aria-describedby', count.id);
+    const actions = document.createElement('div');
+    actions.className = 'lesson-list-actions';
+    function button(text, className, action) {
+      const node = document.createElement('button');
+      node.type = 'button'; node.className = className; node.textContent = text;
+      node.setAttribute('aria-controls', list.id);
+      node.addEventListener('click', action);
+      actions.append(node);
+      return node;
+    }
+    const more = button('Show 3 more', 'lesson-list-more', () => { visible += pageSize; render(); });
+    const all = button('Show all', 'lesson-list-all', () => { visible = Infinity; render(); });
+    const less = button('Show first 3', 'lesson-list-less', () => { visible = pageSize; render(); });
+    pager.append(count, actions); panel.append(pager);
+    function render() {
+      const focused = document.activeElement;
+      const terms = normalizeSearch(search.value).trim().split(/\s+/).filter(Boolean);
+      const matches = records.filter(record => terms.every(term => record.text.includes(term)));
+      const shown = Math.min(visible, matches.length);
+      const rows = document.createDocumentFragment();
+      for (const record of matches.slice(0, shown)) rows.append(renderItem(record.item));
+      list.replaceChildren(rows);
+      if (!matches.length) {
+        const empty = document.createElement('li'); empty.className = 'lesson-list-empty';
+        empty.textContent = terms.length ? 'No matching lessons. Try another search.' : emptyText;
+        list.append(empty);
+      }
+      count.textContent = 'Showing ' + shown + ' of ' + matches.length + (terms.length ? ' matching lessons' : ' lessons');
+      clear.hidden = !search.value;
+      more.hidden = all.hidden = shown >= matches.length;
+      more.textContent = 'Show ' + Math.min(pageSize, matches.length - shown) + ' more';
+      less.hidden = shown <= pageSize;
+      if ([more, all, less].includes(focused) && focused.hidden) {
+        (!less.hidden ? less : !more.hidden ? more : count).focus({preventScroll: true});
+      }
+    }
+    function reset() { search.value = ''; visible = pageSize; render(); }
+    function searchChanged() { visible = pageSize; render(); }
+    search.addEventListener('input', searchChanged);
+    search.addEventListener('search', searchChanged);
+    search.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && search.value) { event.preventDefault(); reset(); }
+    });
+    clear.addEventListener('click', () => { reset(); search.focus(); });
+    return {
+      setItems(items, {reset: resetView = false} = {}) {
+        records = items.map(item => ({item, text: normalizeSearch(searchText(item))}));
+        if (resetView) reset(); else render();
+      },
+      reset
+    };
+  }
+  window.GoLingoLessonLists = {create: createLessonList, textForLesson: lessonSearchText, matches: lessonMatches};
+
   // Per-game lesson history is private to this browser/device.
   // Identical content (regardless of object key order) uses one history entry.
   const historyPrefix = 'golingo:game-lesson-history:v1:';
@@ -506,6 +624,7 @@
   }
   // Per-account lesson history. Anonymous and legacy histories remain separate.
   let lessonHistoryOwner = null;
+  const historyLists = new Map();
   function historyStorageKey(gameId) {
     return historyPrefix + gameId + (lessonHistoryOwner ? ':cognito:' + lessonHistoryOwner : '');
   }
@@ -513,6 +632,7 @@
     const next = typeof ownerId === 'string' && /^[a-zA-Z0-9_-]{1,120}$/.test(ownerId) ? ownerId : null;
     if (lessonHistoryOwner !== next) {
       lessonHistoryOwner = next;
+      historyLists.forEach(browser => browser.setItems([], {reset: true}));
       // Avoid carrying another account's currently loaded lesson across logins.
       activeLesson = null;
       try { sessionStorage.removeItem(lessonKey); } catch {}
@@ -558,9 +678,11 @@
     if (!panel) return;
     const items = readGameHistory(id);
     panel.hidden = items.length === 0;
-    const list = panel.querySelector('.game-history-list');
-    list.replaceChildren();
-    for (const item of items) {
+    const heading = panel.querySelector('summary');
+    heading.textContent = 'Played lessons · ' + items.length + ' saved';
+    historyLists.get(id)?.setItems(items);
+  }
+  function historyRow(id, card, item) {
       const row = document.createElement('li');
       row.className = 'game-history-entry';
       const play = document.createElement('button');
@@ -667,8 +789,7 @@
         }
       }
       row.append(play, remove);
-      list.append(row);
-    }
+      return row;
   }
   cards.forEach(card => {
     if (!card.id) return;
@@ -683,6 +804,11 @@
     list.className = 'game-history-list';
     panel.append(heading, list);
     copy.append(panel);
+    historyLists.set(card.id, createLessonList({
+      panel, list, label: 'played lessons',
+      searchText: item => [item.label || '', lessonSearchText(item.lesson)].join(' '),
+      renderItem: item => historyRow(card.id, card, item)
+    }));
     renderGameHistory(card.id);
   });
   const storageWarning = document.createElement('p');
@@ -961,6 +1087,7 @@
   video.addEventListener('error', () => { if (video.getAttribute('src')) document.getElementById('video-error').hidden = false; });
   document.querySelectorAll('img').forEach(image => image.addEventListener('error', () => image.classList.add('image-unavailable')));
 })();
+
 
 
 

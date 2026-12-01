@@ -553,3 +553,24 @@ a:focus-visible,button:focus-visible,summary:focus-visible{outline-color:#168fe0
 @media(max-width:560px){.quick-access-row{grid-template-columns:1fr}.quick-access-button{min-height:65px}}
 
 .quick-access-row[hidden]{display:none!important}
+
+/* Search the full lesson collection while keeping long lists compact. */
+.lesson-list-tools{display:flex;align-items:flex-end;gap:8px;margin:14px 0 10px;min-width:0}
+.lesson-list-search-label{display:flex;flex:1;flex-direction:column;gap:6px;min-width:0;font-size:12px;font-weight:750;color:#245b78}
+.lesson-list-search{display:block;width:100%;box-sizing:border-box;min-width:0;min-height:44px;padding:10px 11px;border:1px solid #a9cfdf;border-radius:10px;background:#fff;color:#173c53;font:inherit;font-size:16px;font-weight:400}
+.lesson-list-search::placeholder{color:#617d8c}
+.lesson-list-pagination{margin-top:12px}
+.lesson-list-count{margin:0 0 8px;font-size:12px;line-height:1.5;color:#476c80}
+.lesson-list-actions{display:flex;flex-wrap:wrap;gap:7px}
+.lesson-list-actions button,.lesson-list-clear{min-height:44px;padding:9px 12px;border:1px solid #a8d0e3;border-radius:10px;background:#fff;color:#1e6488;font:inherit;font-size:12px;font-weight:750;cursor:pointer}
+.lesson-list-more{background:#dff3ff!important}
+.lesson-list-actions button:hover,.lesson-list-clear:hover{background:#d7effc}
+.lesson-list-search:focus-visible,.lesson-list-actions button:focus-visible,.lesson-list-clear:focus-visible{outline:3px solid #168ac2;outline-offset:2px}
+.lesson-list-actions button[hidden],.lesson-list-clear[hidden],.community-footer button[hidden]{display:none!important}
+.lesson-list-empty{padding:12px 0;color:#526f80;font-size:13px;line-height:1.5}
+.lesson-list-status{font-size:12px;line-height:1.5;color:#596d78}
+.game-history-list,.game-community-list{max-height:520px;max-height:min(55vh,520px);overflow-y:auto}
+.community-filter-compact>.community-search input{font-size:16px;min-height:44px}
+.community-footer .hub-chip{min-height:44px}
+@media(max-width:420px){.lesson-list-tools{gap:6px}.lesson-list-actions{gap:6px}.lesson-list-actions button,.lesson-list-clear{padding:9px 10px}}
+

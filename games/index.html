@@ -12,7 +12,7 @@
 <link rel="canonical" href="https://xcergolingo.github.io/games/">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%23163029'/%3E%3Cpath d='M42 20a17 17 0 1 0 5 21V31H32v8h7a9 9 0 1 1-3-13z' fill='%23d7f67a'/%3E%3C/svg%3E">
 <title>GoLingo Games — Your words. A whole new world.</title>
-<link rel="stylesheet" href="style.css?v=pinned-recent-account-2"><script defer src="app.js?v=history-delete-pagination-1"></script>
+<link rel="stylesheet" href="style.css?v=lesson-search-pagination-20261201"><script defer src="app.js?v=lesson-search-pagination-20261201"></script>
 <style>
 #challenge-promo-float{position:fixed;right:max(14px,env(safe-area-inset-right));bottom:calc(88px + env(safe-area-inset-bottom,0px));z-index:20;display:flex;align-items:center;gap:9px;padding:10px 15px;border:1px solid #ffdc82;border-radius:22px;background:linear-gradient(135deg,#fff3bd,#ffc34b);color:#573400;box-shadow:0 5px 22px #593b0033;font:inherit;text-align:left;cursor:pointer;max-width:calc(100vw - 28px)}
 #challenge-promo-float strong,#challenge-promo-float small{display:block;line-height:1.3}
@@ -229,7 +229,7 @@ header.header.wrap>nav{display:none}
 <section id="cloud-community" class="cloud-discovery" aria-labelledby="cloud-community-summary">
 <h4 id="cloud-community-summary">Community lessons · discover &amp; play</h4>
 <div class="community-filter-compact">
-<label class="community-search">Search lessons<input id="community-search" type="search" placeholder="Words, translations, games" autocomplete="off"></label>
+<label class="community-search">Search all community lessons<input id="community-search" type="search" placeholder="Words, sentences, translations or games" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="200" aria-controls="cloud-community-list" aria-describedby="community-count"></label>
 <details id="community-options" class="community-options">
 <summary>Show filters &amp; sort</summary>
 <div class="community-filters">
@@ -241,7 +241,7 @@ header.header.wrap>nav{display:none}
 </details>
 </div><p id="community-count" role="status" class="community-count"></p>
 <ul id="cloud-community-list" class="cloud-community-list"></ul>
-<div class="community-footer"><button id="community-more" type="button" class="hub-chip" hidden>More · next 3</button><button id="cloud-community-refresh" type="button" class="hub-chip">Refresh</button></div>
+<div class="community-footer"><button id="community-more" type="button" class="hub-chip" aria-controls="cloud-community-list" hidden>Show 3 more</button><button id="community-all" type="button" class="hub-chip" aria-controls="cloud-community-list" hidden>Show all</button><button id="community-less" type="button" class="hub-chip" aria-controls="cloud-community-list" hidden>Show first 3</button><button id="cloud-community-refresh" type="button" class="hub-chip">Refresh</button></div>
 </section>
 <details id="cloud-my-publications" hidden><summary>My published lessons · manage sharing</summary><ul id="cloud-published-list" class="cloud-community-list"></ul></details>
 <p class="cloud-privacy">Public sharing is opt-in. Lesson contents become visible only when you choose Publish; you can unpublish later.</p>
@@ -517,7 +517,7 @@ header.header.wrap>nav{display:none}
 </script>
 <dialog id="preview-dialog" aria-labelledby="preview-title"><div class="dialog-head"><div><p class="eyebrow">GOLINGO / GAMEPLAY PREVIEW</p><h2 id="preview-title">Lagoon</h2></div><button id="close-preview" aria-label="Close gameplay preview">×</button></div><video id="preview-video" controls playsinline preload="metadata" aria-describedby="preview-description"></video><p id="video-error" class="video-error" hidden>The video could not load. You can still try this game using the browser-demo link below.</p><div class="dialog-bottom"><div><p id="preview-description"></p><small>Actual gameplay · sample vocabulary · silent preview</small></div><a class="button download-link" href="https://apps.apple.com/us/app/learn-lingo-with-golingo-ai/id1194977025">Get GoLingo to play <svg><use href="#arrow"/></svg></a></div><a id="dialog-demo" class="demo-link" href="https://xcergolingo.github.io/far-cry-lagoon/">Try the browser demo ↗</a></dialog>
 <script defer src="cognito-auth.js?v=apple-login-profile-reconnect-1"></script>
-<script defer src="cloud.js?v=history-delete-pagination-1"></script>
+<script defer src="cloud.js?v=lesson-search-pagination-20261201"></script>
 <script defer src="cognito-diagnostic.js?v=app-login-only-1"></script>
 <script defer src="social.js?v=pinned-recent-account-1"></script>
 <script defer src="streak.js?v=profile-referral-2"></script>
@@ -525,6 +525,7 @@ header.header.wrap>nav{display:none}
 <script>
 (function(){const menu=document.getElementById('gallery-menu');if(!menu)return;menu.addEventListener('click',event=>{const link=event.target.closest('a');if(!link)return;menu.open=false;const href=link.getAttribute('href');if(href==='#golingo-challenge'||href==='#spiritual-lesson'){event.preventDefault();const details=document.getElementById('challenge-details');if(details)details.open=true;document.querySelector(href)?.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});}});document.addEventListener('click',event=>{if(!menu.contains(event.target))menu.open=false;});menu.addEventListener('keydown',event=>{if(event.key==='Escape'){menu.open=false;menu.querySelector('summary').focus();}});})();
 </script></body></html>
+
 
 
 
