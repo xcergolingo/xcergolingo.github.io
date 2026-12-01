@@ -7,7 +7,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
   <meta name="theme-color" content="#a9e9f8" />
   <meta name="description" content="Pogo Penguin — hop across ice floes and learn languages with GoLingo vocabulary." />
-  <meta name="pogo-audio-build" content="word-loop-20261130-r2" />
+  <meta name="pogo-audio-build" content="word-sentence-20261130-r3" />
   <title>Pogo Penguin — GoLingo Language Adventure</title>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Nunito:wght@600;700;800;900&display=swap');
@@ -38,10 +38,12 @@
     #wordMain { font:700 clamp(17px,5.3vw,24px)/1.15 'Fredoka',sans-serif; color:#215c77; overflow-wrap:anywhere; }
     #wordTranslation { font-size:12px; line-height:1.3; font-weight:800; color:#cd6f4d; margin-top:4px; }
     #wordTranslation.hidden { display:none; }
+    #audioStatus { margin-top:7px; color:#397d9d; font-size:11px; line-height:1.3; font-weight:800; }
+    #audioStatus[data-state="blocked"] { color:#ad572d; }
     #wordButtons { display:flex; gap:5px; align-items:center; }
     .wordSmallBtn { border:1px solid #d4eef5; background:#ffffffbd; border-radius:9px; min-width:27px; height:27px; padding:0 5px; font-size:12px; font-weight:900; color:#397d9d; }
     #wordDock.collapsed { padding:6px; min-width:0; }
-    #wordDock.collapsed #wordMain, #wordDock.collapsed #wordTranslation, #wordDock.collapsed #wordCount, #wordDock.collapsed #translationToggle { display:none; }
+    #wordDock.collapsed #wordMain, #wordDock.collapsed #wordTranslation, #wordDock.collapsed #wordCount, #wordDock.collapsed #translationToggle, #wordDock.collapsed #audioStatus { display:none; }
     #wordDock.collapsed .wordHead { margin:0; }
     #wordDock.collapsed #dockCollapse { transform:rotate(180deg); }
     #bottomUi { pointer-events: none; position: absolute; z-index: 5; left: 12px; right: 12px; bottom: max(24px, env(safe-area-inset-bottom)); display: grid; justify-items: center; gap: 12px; transition: opacity .15s; }
@@ -115,6 +117,7 @@
   <div id="wordDock" class="hidden" aria-live="polite">
     <div class="wordHead"><span id="wordCount">WORDS 1 / 16</span><div id="wordButtons"><button class="wordSmallBtn" id="replayWord" aria-label="Repeat current word">🔊</button><button class="wordSmallBtn" id="translationToggle" aria-label="Show translation">译</button><button class="wordSmallBtn" id="dockCollapse" aria-label="Collapse word card">⌃</button></div></div>
     <div id="wordMain">水</div><div id="wordTranslation" class="hidden">water</div>
+    <div id="audioStatus" aria-live="off">WORD + SENTENCE · REPEAT ON</div>
   </div>
   <div id="toast" role="status" aria-live="polite"><div id="toastTitle">PERFECT!</div><div id="toastSub">+100 POINTS</div></div>
   <div id="warning">⚠ WATCH THE ICE!</div>
@@ -137,7 +140,7 @@
       <p>Paste the JSON from GoLingo. Every word keeps its own translation and pronunciation language.</p>
       <textarea id="jsonInput" spellcheck="false" aria-label="GoLingo vocabulary JSON" placeholder='{"primaryLanguage":"en","learningLanguage":"ja","words":[{"id":"101","word":"水","translation":"water"}]}'></textarea>
       <div class="settingLine"><label for="showTranslationSetting">Show translation after landing</label><input id="showTranslationSetting" type="checkbox" checked /></div>
-      <div class="settingLine"><label for="repeatSetting">Repeat word until next landing</label><input id="repeatSetting" type="checkbox" checked /></div>
+      <div class="settingLine"><label for="repeatSetting">Repeat word + sentence until next landing</label><input id="repeatSetting" type="checkbox" checked /></div>
       <div class="settingLine"><label for="easySetting">Easy mode · ice never breaks</label><input id="easySetting" type="checkbox" checked /></div>
     <div class="settingsActions"><button class="primary" id="loadWords">LOAD WORDS</button><button class="secondaryBtn" id="exportBasket">EXPORT BASKET</button></div>
       <p id="importStatus" role="status">16 sample Japanese words are ready to play.</p>
@@ -177,10 +180,23 @@
     const TAU=Math.PI*2;
     let now=0,dt=0,playState='title',score=0,combo=0,perfects=0,best=0,landedAt=0,shake=0;
     const DEMO_WORDS=[
-      ['水','water'],['魚','fish'],['氷','ice'],['海','ocean'],['雪','snow'],['跳ぶ','jump'],
-      ['鳥','bird'],['山','mountain'],['空','sky'],['速い','fast'],['冷たい','cold'],['楽しい','fun'],
-      ['波','wave'],['ペンギン','penguin'],['友達','friend'],['冒険','adventure']
-    ].map(([word,translation],i)=>({id:String(i+1),word,translation}));
+      ['水','water','水を飲みます。','I drink water.'],
+      ['魚','fish','魚が泳いでいます。','The fish is swimming.'],
+      ['氷','ice','氷の上に立ちます。','I stand on the ice.'],
+      ['海','ocean','海は青いです。','The ocean is blue.'],
+      ['雪','snow','雪が降っています。','It is snowing.'],
+      ['跳ぶ','jump','ペンギンが跳びます。','The penguin jumps.'],
+      ['鳥','bird','鳥が空を飛んでいます。','A bird is flying in the sky.'],
+      ['山','mountain','遠くに山が見えます。','I can see mountains in the distance.'],
+      ['空','sky','空がとてもきれいです。','The sky is very beautiful.'],
+      ['速い','fast','このペンギンは速いです。','This penguin is fast.'],
+      ['冷たい','cold','水は冷たいです。','The water is cold.'],
+      ['楽しい','fun','この冒険は楽しいです。','This adventure is fun.'],
+      ['波','wave','小さな波が来ます。','A small wave is coming.'],
+      ['ペンギン','penguin','ペンギンは魚が好きです。','Penguins like fish.'],
+      ['友達','friend','友達と遊びます。','I play with friends.'],
+      ['冒険','adventure','一緒に冒険に出かけましょう。',"Let's go on an adventure together."]
+    ].map(([word,translation,sentence,sentenceTranslation],i)=>({id:String(i+1),word,translation,sentence,sentenceTranslation}));
     let vocabulary=DEMO_WORDS,learningLanguage='ja',primaryLanguage='en';
     let showTranslation=true,repeatSpeech=true,easyMode=true,pausedFrom='title';
     let collected=[],seenWords=new Set(),audioWordIndex=-1;
@@ -203,13 +219,14 @@
       if(!Array.isArray(data.words)&&data.data)data=data.data;
       if(typeof data==='string')return normalizePayload(data);
       if(!data||!Array.isArray(data.words))throw new Error('Missing the words array');
+      const audioUrl=(...values)=>values.find(v=>typeof v==='string'&&v.trim()&&v.length<1500)?.trim()||'';
       const items=data.words.slice(0,1000).map((w,i)=>{
-        if(typeof w==='string'){const [word,translation='']=w.split('|');return {id:String(i),word:(word||'').trim(),translation:translation.trim()};}
+        if(typeof w==='string'){const [word,translation='']=w.split('|');return {id:String(i),word:(word||'').trim().slice(0,500),translation:translation.trim().slice(0,500)};}
         if(!w||typeof w!=='object')return null;
-        return {id:String(w.id??i),word:String(w.word??'').trim().slice(0,160),translation:String(w.translation??'').trim().slice(0,300),sentence:String(w.sentence??'').slice(0,500),sentenceTranslation:String(w.sentenceTranslation??'').slice(0,500),audioUrl:typeof w.audioUrl==='string'&&w.audioUrl.length<1500?w.audioUrl:null};
+        return {id:String(w.id??i),word:String(w.word??w.text??w.sentence??'').trim().slice(0,500),translation:String(w.translation??w.sentenceTranslation??'').trim().slice(0,500),sentence:String(w.sentence??'').trim().slice(0,500),sentenceTranslation:String(w.sentenceTranslation??'').trim().slice(0,500),audioUrl:audioUrl(w.wordAudioUrl,w.wordAudioURL,w.audioUrl,w.audioURL),sentenceAudioUrl:audioUrl(w.sentenceAudioUrl,w.sentenceAudioURL,w.sentenceAudio),language:String(w.learningLanguage||w.language||'').slice(0,32)};
       }).filter(w=>w&&w.word);
       if(!items.length)throw new Error('No valid words found');
-      return {words:items,learningLanguage:String(data.learningLanguage||learningLanguage).slice(0,32),primaryLanguage:String(data.primaryLanguage||primaryLanguage).slice(0,32)};
+      return {words:items,learningLanguage:String(data.learningLanguage||data.targetLanguage||data.language||learningLanguage).slice(0,32),primaryLanguage:String(data.primaryLanguage||data.translationLanguage||primaryLanguage).slice(0,32)};
     }
     function updateWordCard(){
       const f=current;if(!f)return;
@@ -223,41 +240,91 @@
       ui.wordDock.classList.toggle('hidden',playState==='title'||playState==='gameover');
     }
     // WORD_SPEAKER_BEGIN
-    // Own exactly one word session and one playback cycle. A missed native
-    // completion event must not silence the word for the rest of the landing.
-    function createWordSpeaker({canPlay,shouldRepeat,repeatDelay=500}){
+    // One floe owns a word -> sentence playlist. Native start events, NOT the
+    // browser's queued/speaking flag, confirm that an utterance has started.
+    function createWordSpeaker({canPlay,shouldRepeat,repeatDelay=500,onState=()=>{}}){
       const synth=window.speechSynthesis;
       let session=null,cycle=null,repeatTimer=null,watchTimer=null;
-      let utterance=null,media=null,mediaSource='';
+      let utterance=null,primer=null,speechPrimed=false,media=null,mediaSource='';
       const owns=run=>session===run.session&&cycle===run;
-      function clearPlayback(cancelSpeech=false){
-        cycle=null; // Invalidate callbacks before pause/cancel can fire them.
+      const part=()=>session?.parts[session.partIndex];
+      function report(status,reason=''){
+        try{onState({status,reason,part:part()?.kind||'',text:part()?.text||'',round:session?.round||0});}catch(e){}
+      }
+      function releasePrimer(){
+        if(primer){primer.onend=primer.onerror=null;primer=null;}
+      }
+      // Must be called synchronously from Start / an ordinary user gesture.
+      // AudioContext and HTML Audio activation do not activate speech synthesis.
+      function unlock(force=false){
+        if(!synth||!window.SpeechSynthesisUtterance)return false;
+        if(speechPrimed&&!force)return true;
+        if(primer)return true;
+        if(cycle?.kind==='tts'&&cycle.began){speechPrimed=true;return true;}
+        try{
+          const p=new window.SpeechSynthesisUtterance(' ');
+          p.volume=0;p.rate=1;primer=p;
+          p.onend=p.onerror=()=>{if(primer===p)releasePrimer();};
+          synth.speak(p);speechPrimed=true;
+          return true;
+        }catch(e){releasePrimer();return false;}
+      }
+      function clearPlayback(cancelSpeech=false,preservePrimer=false){
+        const hadSpeech=!!utterance,hadPrimer=!!primer;
+        cycle=null; // Invalidate every old callback before native cancellation.
         if(watchTimer!==null){clearTimeout(watchTimer);watchTimer=null;}
         if(utterance){utterance.onstart=utterance.onboundary=utterance.onend=utterance.onerror=null;utterance=null;}
         if(media){
           media.onended=media.onerror=media.onplaying=media.ontimeupdate=null;
           try{media.pause();}catch(e){}
         }
-        if(cancelSpeech)try{synth?.cancel();}catch(e){}
+        if(cancelSpeech&&(hadSpeech||(hadPrimer&&!preservePrimer))){
+          releasePrimer();
+          try{synth?.cancel();}catch(e){}
+          return true;
+        }
+        return false;
       }
-      function stop(){
+      function stop(preservePrimer=false){
         session=null;
         if(repeatTimer!==null){clearTimeout(repeatTimer);repeatTimer=null;}
-        clearPlayback(true);
+        const cancelled=clearPlayback(true,preservePrimer);
+        report('stopped');
+        return cancelled;
       }
-      function finish(run,{blocked=false,cancel=false}={}){
+      function schedule(delay=repeatDelay){
+        if(!session)return;
+        if(repeatTimer!==null)clearTimeout(repeatTimer);
+        const owner=session;
+        repeatTimer=setTimeout(()=>{
+          if(session!==owner)return;
+          repeatTimer=null;play();
+        },delay);
+      }
+      function finish(run,{blocked=false,cancel=false,retry=false,reason=''}={}){
         if(!owns(run))return;
         clearPlayback(cancel);
         if(!canPlay()){stop();return;}
-        session.needsGesture=blocked;
-        if(!blocked&&shouldRepeat()){
-          const owner=session;
-          repeatTimer=setTimeout(()=>{
-            if(session!==owner)return;
-            repeatTimer=null;
-            play();
-          },repeatDelay);
+        if(blocked||retry){
+          if(retry)session.failures++;
+          session.needsGesture=blocked||session.failures>2;
+          report(session.needsGesture?'blocked':'retrying',reason||'voice-did-not-start');
+          if(!session.needsGesture)schedule();
+          return; // Failure must never skip the word or sentence.
         }
+        session.failures=0;session.needsGesture=false;
+        const last=session.partIndex===session.parts.length-1;
+        if(last&&!shouldRepeat()){session.complete=true;report('complete');return;}
+        session.partIndex=last?0:session.partIndex+1;
+        if(last)session.round++;
+        report('waiting');schedule();
+      }
+      function confirmedStart(run){
+        if(!owns(run))return;
+        const first=!run.began;
+        run.began=true;run.idleAt=null;run.progressAt=performance.now();
+        if(run.kind==='tts')speechPrimed=true;
+        if(first)report('playing');
       }
       function watch(run){
         if(!owns(run))return;
@@ -265,98 +332,132 @@
         const time=performance.now(),age=time-run.createdAt;
         if(run.kind==='media'){
           const position=media.currentTime||0;
-          if(position>run.position+.01){run.began=true;run.position=position;run.progressAt=time;}
+          if(position>run.position+.01){
+            run.position=position;run.progressAt=time;
+            if(!run.began)confirmedStart(run);
+          }
           if(media.ended){finish(run);return;}
-          // Do not cut off a long recording that is still making progress.
           if(time-run.progressAt>10000){fallback(run);return;}
         }else{
           if(synth?.paused)try{synth.resume();}catch(e){}
-          if(synth?.speaking){run.began=true;run.idleAt=null;}
-          else if(run.began&&!synth?.pending){
+          // WebKit sets speaking=true BEFORE native audio starts. Never set
+          // began from it: an ignored/stranded speak() can stay true forever.
+          if(!run.began&&age>3500){
+            finish(run,{cancel:true,retry:true,reason:'voice-did-not-start'});return;
+          }
+          if(run.began&&!synth?.speaking&&!synth?.pending){
             run.idleAt??=time;
             if(time-run.idleAt>=500){finish(run);return;}
           }else run.idleAt=null;
-          // Missing onstart, a stranded queue, or a lost onend: recover with
-          // a fresh utterance, never stack another one on top of it.
-          if((!run.began&&age>4000)||age>Math.max(30000,session.text.length*650+15000)){
-            finish(run,{cancel:true});return;
+          if(age>Math.max(30000,run.part.text.length*650+15000)){
+            finish(run,{cancel:true,retry:true,reason:'voice-stalled'});return;
           }
         }
         watchTimer=setTimeout(()=>{if(!owns(run))return;watchTimer=null;watch(run);},250);
       }
       function newCycle(kind){
         const time=performance.now();
-        cycle={session,kind,createdAt:time,progressAt:time,position:0,began:false,idleAt:null};
-        return cycle;
+        cycle={session,part:part(),kind,createdAt:time,progressAt:time,position:0,began:false,idleAt:null};
+        report('starting');return cycle;
       }
       function speak(){
         if(!session||!canPlay()){stop();return;}
         const run=newCycle('tts');
         try{
-          if(!synth||!window.SpeechSynthesisUtterance){finish(run);return;}
-          const u=new window.SpeechSynthesisUtterance(session.text);
-          utterance=u; // Retain it until completion, including on mobile Safari.
-          u.lang=session.language;u.rate=.84;u.pitch=1.04;u.volume=1;
-          const voices=synth.getVoices?.()||[],lang=session.language.toLowerCase();
-          const voice=voices.find(v=>v.lang.toLowerCase()===lang)||voices.find(v=>v.lang.toLowerCase().split('-')[0]===lang.split('-')[0]);
-          if(voice)u.voice=voice;
-          u.onstart=()=>{if(owns(run)){run.began=true;run.idleAt=null;}};
-          u.onboundary=()=>{if(owns(run)){run.began=true;run.idleAt=null;}};
+          if(!synth||!window.SpeechSynthesisUtterance){
+            finish(run,{blocked:true,reason:'voice-unavailable'});return;
+          }
+          const u=new window.SpeechSynthesisUtterance(run.part.text);
+          utterance=u;
+          u.lang=run.part.language;u.rate=.84;u.pitch=1.04;u.volume=1;
+          const voices=synth.getVoices?.()||[],lang=u.lang.toLowerCase();
+          const matches=voices.filter(v=>v.lang.toLowerCase()===lang||v.lang.toLowerCase().split('-')[0]===lang.split('-')[0]);
+          const voice=matches.find(v=>v.localService)||matches[0];
+          // Retry without a forced voice in case that voice isn't downloaded.
+          if(voice&&session.failures===0)u.voice=voice;
+          u.onstart=()=>confirmedStart(run);
+          u.onboundary=()=>{if(owns(run)){if(!run.began)confirmedStart(run);run.idleAt=null;}};
           u.onend=()=>finish(run);
-          u.onerror=e=>finish(run,{blocked:e.error==='not-allowed',cancel:true});
-          synth.resume();synth.speak(u);
+          u.onerror=e=>finish(run,{blocked:e?.error==='not-allowed',cancel:true,retry:true,reason:e?.error||'voice-error'});
+          if(synth.paused)synth.resume();
+          synth.speak(u);
           if(owns(run))watchTimer=setTimeout(()=>{if(!owns(run))return;watchTimer=null;watch(run);},250);
-        }catch(error){finish(run,{blocked:error.name==='NotAllowedError',cancel:true});}
+        }catch(error){
+          finish(run,{blocked:error.name==='NotAllowedError',cancel:true,retry:true,reason:error.name||'voice-error'});
+        }
       }
       function fallback(run){
-        if(!owns(run))return; // An old play() rejection cannot touch new audio.
-        session.mediaFailed=true;
-        clearPlayback(true);
-        speak();
+        if(!owns(run))return;
+        run.part.mediaFailed=true;
+        clearPlayback(true,true);speak();
       }
       function play(){
         if(!session||!canPlay()){stop();return;}
-        if(cycle||session.needsGesture)return;
-        if(!session.audioUrl||session.mediaFailed){speak();return;}
+        if(cycle||session.needsGesture||session.complete)return;
+        const item=part();
+        if(!item.audioUrl||item.mediaFailed){speak();return;}
         const run=newCycle('media');
         try{
-          // Reuse the element activated by Start instead of making a new
-          // autoplay-restricted element for every repetition.
           media??=new window.Audio();media.preload='auto';media.playsInline=true;media.loop=false;
-          if(mediaSource!==session.audioUrl){mediaSource=session.audioUrl;media.src=mediaSource;}
+          if(mediaSource!==item.audioUrl){media.src=item.audioUrl;mediaSource=item.audioUrl;}
           try{media.currentTime=0;}catch(e){}
-          media.onplaying=()=>{if(owns(run)){run.began=true;run.progressAt=performance.now();}};
+          media.onplaying=()=>confirmedStart(run);
           media.ontimeupdate=()=>{
-            if(owns(run)&&media.currentTime>run.position+.01){run.began=true;run.position=media.currentTime;run.progressAt=performance.now();}
+            if(owns(run)&&media.currentTime>run.position+.01){
+              run.position=media.currentTime;run.progressAt=performance.now();
+              if(!run.began)confirmedStart(run);
+            }
           };
           media.onended=()=>finish(run);
           media.onerror=()=>fallback(run);
-          const pending=media.play();
-          pending?.catch(()=>fallback(run));
+          media.play()?.catch(()=>fallback(run));
           if(owns(run))watchTimer=setTimeout(()=>{if(!owns(run))return;watchTimer=null;watch(run);},250);
         }catch(error){fallback(run);}
       }
-      function start({text,language,audioUrl=''}){
-        stop();
-        if(!text||!canPlay())return;
-        session={text:String(text),language:language||'en-US',audioUrl,mediaFailed:false,needsGesture:false};
-        play();
+      function start({text,language,audioUrl='',sentence='',sentenceAudioUrl='',sentenceLanguage}){
+        // Preserve a just-activated silent primer when the first word is media.
+        const cancelled=stop(true),word=String(text||'').trim(),example=String(sentence||'').trim();
+        if(!word||!canPlay())return;
+        const parts=[{kind:'word',text:word,language:language||'en-US',audioUrl:audioUrl||(example===word?sentenceAudioUrl:''),mediaFailed:false}];
+        if(example&&example!==word)parts.push({kind:'sentence',text:example,language:sentenceLanguage||language||'en-US',audioUrl:sentenceAudioUrl,mediaFailed:false});
+        session={parts,partIndex:0,round:1,failures:0,needsGesture:false,complete:false};
+        // Give an old native cancel time to settle, but NEVER defer initial
+        // gesture-bound activation of the synthesizer.
+        if(cancelled){report('starting');schedule(120);}else play();
       }
       function recover(fromGesture=false){
+        if(fromGesture)unlock(!!session?.needsGesture);
         if(!session)return false;
         if(!canPlay()){stop();return false;}
         if(synth?.paused)try{synth.resume();}catch(e){}
-        if(fromGesture&&(session.needsGesture||(cycle?.kind==='tts'&&!cycle.began&&performance.now()-cycle.createdAt>250))){
+        if(fromGesture&&(session.needsGesture||(cycle?.kind==='tts'&&!cycle.began&&performance.now()-cycle.createdAt>3500))){
           if(repeatTimer!==null){clearTimeout(repeatTimer);repeatTimer=null;}
-          clearPlayback(true);session.needsGesture=false;play();
-        }else if(!cycle&&repeatTimer===null&&!session.needsGesture&&shouldRepeat())play();
+          const cancelled=clearPlayback(true,true);
+          session.needsGesture=false;session.failures=0;
+          if(cancelled)schedule(120);else play();
+        }else if(session.complete&&shouldRepeat()){
+          session.complete=false;session.partIndex=0;session.round++;play();
+        }else if(!cycle&&repeatTimer===null&&!session.needsGesture&&!session.complete&&shouldRepeat())play();
         return true;
       }
-      return {start,stop,recover};
+      return {start,stop,recover,unlock};
     }
     // WORD_SPEAKER_END
     const speechActive=()=>!muted&&!document.hidden&&['playing','charging','jumping'].includes(playState);
-    const wordSpeaker=createWordSpeaker({canPlay:speechActive,shouldRepeat:()=>repeatSpeech,repeatDelay:500});
+    function updateAudioStatus({status,part,round,reason}){
+      const label=$('audioStatus');if(!label)return;
+      label.setAttribute('data-state',status);
+      if(status==='playing')label.textContent=(part==='sentence'?'SENTENCE':'WORD')+' · ROUND '+round;
+      else if(status==='waiting')label.textContent='NEXT: '+(part==='sentence'?'SENTENCE':'WORD');
+      else if(status==='starting')label.textContent='Starting '+(part==='sentence'?'sentence':'word')+'…';
+      else if(status==='retrying')label.textContent='Restarting voice…';
+      else if(status==='blocked')label.textContent=reason==='voice-unavailable'?'Voice unavailable in this browser':'Audio paused · tap 🔊';
+      else if(status==='complete')label.textContent='WORD + SENTENCE · REPEAT OFF';
+      else label.textContent=muted?'SOUND OFF':repeatSpeech?'WORD + SENTENCE · REPEAT ON':'WORD + SENTENCE · REPEAT OFF';
+      label.title=reason||'The word and its sentence repeat until your next landing.';
+      $('replayWord').setAttribute('aria-label',status==='blocked'?'Resume word and sentence audio':'Replay word and sentence');
+    }
+    const wordSpeaker=createWordSpeaker({canPlay:speechActive,shouldRepeat:()=>repeatSpeech,repeatDelay:500,onState:updateAudioStatus});
     function stopSpeech(){audioWordIndex=-1;wordSpeaker.stop();}
     function setEasyMode(enabled){
       easyMode=!!enabled;
@@ -371,8 +472,8 @@
       const w=wordAt(index);if(!w||!speechActive())return;
       if(!force&&audioWordIndex===index&&wordSpeaker.recover())return;
       audioWordIndex=index;
-      const short=learningLanguage.toLowerCase().split('-')[0];
-      wordSpeaker.start({text:w.word,language:LANGUAGES[short]||learningLanguage,audioUrl:w.audioUrl});
+      const language=w.language||learningLanguage,short=language.toLowerCase().split('-')[0];
+      wordSpeaker.start({text:w.word,language:LANGUAGES[short]||language,audioUrl:w.audioUrl,sentence:w.sentence,sentenceAudioUrl:w.sentenceAudioUrl});
     }
     function collectWord(index,award=25){
       const key=index%vocabulary.length;
@@ -380,7 +481,7 @@
       updateWordCard();
     }
     function setVocabulary(payload,source='GoLingo'){
-      const result=normalizePayload(payload),resume=playState==='paused'?pausedFrom==='playing':['playing','charging','jumping'].includes(playState);
+      const result=normalizePayload(payload),resume=playState==='paused'?['playing','charging','jumping'].includes(pausedFrom):['playing','charging','jumping'].includes(playState);
       stopSpeech();wordTextures.forEach(entry=>entry.texture.dispose());wordTextures.clear();
       vocabulary=result.words;learningLanguage=result.learningLanguage;primaryLanguage=result.primaryLanguage;
       reset();if(resume){playState=ui.wordsPanel.classList.contains('hidden')?'playing':'paused';pausedFrom='playing';}
@@ -614,7 +715,11 @@
     }
 
     let audioCtx=null,muted=false;
-    function wakeAudio(){if(muted)return;try{audioCtx??=new (window.AudioContext||window.webkitAudioContext)();if(audioCtx.state==='suspended')audioCtx.resume();}catch(e){}}
+    function wakeAudio(){
+      if(muted)return;
+      wordSpeaker.unlock();
+      try{audioCtx??=new (window.AudioContext||window.webkitAudioContext)();if(audioCtx.state==='suspended')audioCtx.resume()?.catch(()=>{});}catch(e){}
+    }
     function tone(freq,duration=.11,kind='sine',vol=.06,endFreq=null,delay=0){
       if(muted||!audioCtx)return;try{const t=audioCtx.currentTime+delay,o=audioCtx.createOscillator(),g=audioCtx.createGain();o.type=kind;o.frequency.setValueAtTime(freq,t);if(endFreq)o.frequency.exponentialRampToValueAtTime(endFreq,t+duration);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(vol,t+.015);g.gain.exponentialRampToValueAtTime(.0001,t+duration);o.connect(g);g.connect(audioCtx.destination);o.start(t);o.stop(t+duration+.01);}catch(e){}
     }
