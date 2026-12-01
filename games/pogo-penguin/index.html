@@ -7,7 +7,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
   <meta name="theme-color" content="#a9e9f8" />
   <meta name="description" content="Pogo Penguin — hop across ice floes and learn languages with GoLingo vocabulary." />
-  <meta name="pogo-audio-build" content="continuous-audio-20261201-r4" />
+  <meta name="pogo-audio-build" content="long-sentence-20261201-r5" />
   <title>Pogo Penguin — GoLingo Language Adventure</title>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Nunito:wght@600;700;800;900&display=swap');
@@ -273,7 +273,7 @@
         const hadSpeech=!!utterance,hadPrimer=!!primer;
         cycle=null; // Invalidate every old callback before native cancellation.
         if(watchTimer!==null){clearTimeout(watchTimer);watchTimer=null;}
-        if(utterance){utterance.onstart=utterance.onboundary=utterance.onend=utterance.onerror=null;utterance=null;}
+        if(utterance){utterance.onstart=utterance.onboundary=utterance.onmark=utterance.onpause=utterance.onresume=utterance.onend=utterance.onerror=null;utterance=null;}
         if(media){
           media.onended=media.onerror=media.onplaying=media.ontimeupdate=null;
           try{media.pause();}catch(e){}
@@ -303,6 +303,7 @@
       }
       function finish(run,{blocked=false,unavailable=false,cancel=false,retry=false,reason=''}={}){
         if(!owns(run))return;
+        if(!blocked&&!unavailable&&!retry)run.part.resumeAt=0;
         clearPlayback(cancel);
         if(!canPlay()){stop();return;}
         if(unavailable){session.unavailable=true;report('unavailable',reason);return;}
@@ -333,6 +334,35 @@
         if(run.kind==='tts')speechPrimed=true;
         if(first)report('playing');
       }
+      function rememberPosition(run,event){
+        if(!owns(run))return;
+        const index=event?.charIndex;
+        if(!Number.isFinite(index)||index<0||index>=run.text.length)return;
+        const text=run.part.text;
+        let offset=run.baseOffset+Math.floor(index);
+        // charIndex is relative to this utterance, which may already be a
+        // recovery suffix. Never split a UTF-16 surrogate pair or skip a word.
+        if(offset>0&&text.charCodeAt(offset)>=0xdc00&&text.charCodeAt(offset)<=0xdfff&&text.charCodeAt(offset-1)>=0xd800&&text.charCodeAt(offset-1)<=0xdbff)offset--;
+        if(/\s/u.test(text)&&/[\p{L}\p{N}\p{M}]/u.test(text[offset]||'')&&/[\p{L}\p{N}\p{M}]/u.test(text[offset-1]||'')){
+          while(offset>0&&/[\p{L}\p{N}\p{M}'’\-]/u.test(text[offset-1]))offset--;
+        }
+        run.part.resumeAt=Math.max(run.part.resumeAt||0,offset);
+      }
+      function speechProgress(run,event){
+        if(!owns(run))return;
+        rememberPosition(run,event);
+        // Every native boundary/mark/resume is positive evidence of progress,
+        // including engines that omit onstart or do not supply charIndex.
+        confirmedStart(run);
+      }
+      function startDeadline(run){
+        // WebKit's busy flag is not proof of audible output, but it is a good
+        // reason NOT to cancel at a short startup deadline. Allow enough time
+        // for an eventless sentence to finish; a truly stuck queue is finite.
+        if(synth?.speaking||synth?.pending)run.everNativeBusy=true;
+        // A transient false flag must not shorten grace already granted.
+        return run.everNativeBusy?Math.max(run.startTimeout,run.speechBudget):run.startTimeout;
+      }
       function watch(run){
         if(!owns(run))return;
         if(!canPlay()){stop();return;}
@@ -349,24 +379,33 @@
           if(synth?.paused)try{synth.resume();}catch(e){}
           // WebKit sets speaking=true BEFORE native audio starts. Never set
           // began from it: an ignored/stranded speak() can stay true forever.
-          if(!run.began&&age>run.startTimeout){
+          if(!run.began&&age>startDeadline(run)){
             finish(run,{cancel:true,retry:true,reason:'voice-did-not-start'});return;
           }
           if(run.began&&!synth?.speaking&&!synth?.pending){
             run.idleAt??=time;
-            if(time-run.idleAt>=500){finish(run);return;}
+            // A short flag gap is not completion. Prefer onend; only use the
+            // missing-end fallback after sustained idle with no speech events.
+            if(time-run.idleAt>=8000&&time-run.progressAt>=8000){
+              // Retry a newly reported mid-sentence position once. If a final
+              // recovered suffix ends without onend or further positions, let
+              // stable idle finish it rather than replaying that tail forever.
+              const unfinished=(run.part.resumeAt||0)>run.baseOffset;
+              finish(run,unfinished?{cancel:true,retry:true,reason:'voice-interrupted'}:{});return;
+            }
           }else run.idleAt=null;
-          if(age>Math.max(30000,run.part.text.length*650+15000)){
+          // Never impose an absolute duration limit on a progressing sentence.
+          if(run.began&&time-run.progressAt>run.speechBudget){
             finish(run,{cancel:true,retry:true,reason:'voice-stalled'});return;
           }
         }
         watchTimer=setTimeout(()=>{if(!owns(run))return;watchTimer=null;watch(run);},250);
       }
       function newCycle(kind){
-        const time=performance.now();
-        // Cold/downloaded voices can start slowly. Later attempts get more
-        // startup time instead of repeatedly canceling a voice at 3.5 seconds.
-        cycle={session,part:part(),kind,createdAt:time,progressAt:time,position:0,began:false,idleAt:null,startTimeout:Math.min(10000,3500+session.failures*2500)};
+        const time=performance.now(),item=part(),baseOffset=item.resumeAt||0,text=item.text.slice(baseOffset);
+        // The very first pass must tolerate a cold voice, too. These generous
+        // limits guard silence, not normal sentence length or punctuation gaps.
+        cycle={session,part:item,kind,baseOffset,text,createdAt:time,progressAt:time,position:0,began:false,everNativeBusy:false,idleAt:null,startTimeout:Math.min(20000,12000+session.failures*2000),speechBudget:Math.max(45000,text.length*1000+15000)};
         report('starting');return cycle;
       }
       function speak(){
@@ -376,7 +415,7 @@
           if(!synth||!window.SpeechSynthesisUtterance){
             finish(run,{unavailable:true,reason:'voice-unavailable'});return;
           }
-          const u=new window.SpeechSynthesisUtterance(run.part.text);
+          const u=new window.SpeechSynthesisUtterance(run.text);
           utterance=u;
           u.lang=run.part.language;u.rate=.84;u.pitch=1.04;u.volume=1;
           const voices=synth.getVoices?.()||[],lang=u.lang.toLowerCase();
@@ -385,9 +424,12 @@
           // Retry without a forced voice in case that voice isn't downloaded.
           if(voice&&session.failures===0)u.voice=voice;
           u.onstart=()=>confirmedStart(run);
-          u.onboundary=()=>{if(owns(run)){if(!run.began)confirmedStart(run);run.idleAt=null;}};
+          u.onboundary=e=>speechProgress(run,e);
+          u.onmark=e=>speechProgress(run,e);
+          u.onpause=e=>{if(owns(run)){rememberPosition(run,e);run.progressAt=performance.now();run.idleAt=null;}};
+          u.onresume=e=>speechProgress(run,e);
           u.onend=()=>finish(run);
-          u.onerror=e=>finish(run,{blocked:e?.error==='not-allowed',cancel:true,retry:true,reason:e?.error||'voice-error'});
+          u.onerror=e=>{rememberPosition(run,e);finish(run,{blocked:e?.error==='not-allowed',cancel:true,retry:true,reason:e?.error||'voice-error'});};
           if(synth.paused)synth.resume();
           synth.speak(u);
           if(owns(run))watchTimer=setTimeout(()=>{if(!owns(run))return;watchTimer=null;watch(run);},250);
@@ -427,8 +469,8 @@
         // Preserve a just-activated silent primer when the first word is media.
         const cancelled=stop(true),word=String(text||'').trim(),example=String(sentence||'').trim();
         if(!word||!canPlay())return;
-        const parts=[{kind:'word',text:word,language:language||'en-US',audioUrl:audioUrl||(example===word?sentenceAudioUrl:''),mediaFailed:false}];
-        if(example&&example!==word)parts.push({kind:'sentence',text:example,language:sentenceLanguage||language||'en-US',audioUrl:sentenceAudioUrl,mediaFailed:false});
+        const parts=[{kind:'word',text:word,language:language||'en-US',audioUrl:audioUrl||(example===word?sentenceAudioUrl:''),mediaFailed:false,resumeAt:0}];
+        if(example&&example!==word)parts.push({kind:'sentence',text:example,language:sentenceLanguage||language||'en-US',audioUrl:sentenceAudioUrl,mediaFailed:false,resumeAt:0});
         session={parts,partIndex:0,round:1,failures:0,needsGesture:false,unavailable:false,complete:false};
         // Give an old native cancel time to settle, but NEVER defer initial
         // gesture-bound activation of the synthesizer.
@@ -438,7 +480,7 @@
         if(!session){if(fromGesture)unlock();return false;}
         if(!canPlay()){stop();return false;}
         if(synth?.paused)try{synth.resume();}catch(e){}
-        const stalledStart=cycle?.kind==='tts'&&!cycle.began&&performance.now()-cycle.createdAt>cycle.startTimeout;
+        const stalledStart=cycle?.kind==='tts'&&!cycle.began&&performance.now()-cycle.createdAt>startDeadline(cycle);
         const waitingToRetry=!cycle&&session.failures>0&&!session.unavailable&&!session.complete;
         if(fromGesture&&(session.needsGesture||stalledStart||waitingToRetry)){
           if(repeatTimer!==null){clearTimeout(repeatTimer);repeatTimer=null;}
@@ -468,7 +510,7 @@
       if(status==='playing')label.textContent=(part==='sentence'?'SENTENCE':'WORD')+' · ROUND '+round;
       else if(status==='waiting')label.textContent='NEXT: '+(part==='sentence'?'SENTENCE':'WORD');
       else if(status==='starting')label.textContent='Starting '+(part==='sentence'?'sentence':'word')+'…';
-      else if(status==='retrying')label.textContent='Retrying '+(part||'voice')+' · '+(reason==='voice-did-not-start'?'start delayed':reason==='voice-stalled'?'voice stalled':reason==='interrupted'||reason==='canceled'?'interrupted':'voice error');
+      else if(status==='retrying')label.textContent='Retrying '+(part||'voice')+' · '+(reason==='voice-did-not-start'?'start delayed':reason==='voice-stalled'?'voice stalled':['interrupted','canceled','voice-interrupted'].includes(reason)?'interrupted':'voice error');
       else if(status==='blocked')label.textContent='Tap 🔊 to enable voice';
       else if(status==='unavailable')label.textContent='Voice unavailable in this browser';
       else if(status==='complete')label.textContent='WORD + SENTENCE · REPEAT OFF';
