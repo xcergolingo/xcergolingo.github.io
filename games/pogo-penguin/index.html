@@ -7,7 +7,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
   <meta name="theme-color" content="#a9e9f8" />
   <meta name="description" content="Pogo Penguin — hop across ice floes and learn languages with GoLingo vocabulary." />
-  <meta name="pogo-audio-build" content="direct-speech-20261201-r7" />
+  <meta name="pogo-audio-build" content="voice-recovery-20261201-r8" />
   <title>Pogo Penguin — GoLingo Language Adventure</title>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Nunito:wght@600;700;800;900&display=swap');
@@ -151,7 +151,7 @@
     <div class="settingsActions"><button class="primary" id="loadWords">LOAD WORDS</button><button class="secondaryBtn" id="exportBasket">EXPORT BASKET</button></div>
       <p id="importStatus" role="status">16 sample Japanese words are ready to play.</p>
       <details id="audioHelp">
-        <summary>Audio help · r7</summary>
+        <summary>Audio help · r8</summary>
         <p>This report captures playback before opening settings. It stays on your device and contains no lesson text or audio links.</p>
         <button id="copyAudioReport" type="button">Copy audio report</button>
         <textarea id="audioReport" readonly spellcheck="false" aria-label="Audio diagnostic report"></textarea>
@@ -260,9 +260,49 @@
       let session=null,cycle=null,repeatTimer=null,watchTimer=null;
       let utterance=null,speechStarted=false,media=null,mediaSource='';
       let pendingNativeTail=false,lastStatus='stopped',lastReason='',nativeSettleUntil=0;
+      let availableVoices=[];
+      const completedVoiceChoices=new Map(),systemVoiceKey='system-default';
       const events=[];
       const owns=run=>session===run.session&&cycle===run;
       const part=()=>session?.parts[session.partIndex];
+      const normalizeLanguage=language=>String(language||'').toLowerCase().replace(/_/g,'-');
+      const voiceKey=voice=>'voice:'+(voice.voiceURI||`${voice.name||''}|${normalizeLanguage(voice.lang)}`);
+      function refreshVoices(){
+        try{availableVoices=Array.from(synth?.getVoices?.()||[]).filter(voice=>voice&&voice.lang);}catch(e){}
+      }
+      function matchingVoices(language){
+        const tag=normalizeLanguage(language),base=tag.split('-')[0],seen=new Set();
+        const matching=availableVoices.filter(voice=>normalizeLanguage(voice.lang).split('-')[0]===base);
+        const ordered=[...matching.filter(voice=>normalizeLanguage(voice.lang)===tag),...matching.filter(voice=>normalizeLanguage(voice.lang)!==tag)];
+        return ordered.filter(voice=>{const key=voiceKey(voice);if(seen.has(key))return false;seen.add(key);return true;}).slice(0,3);
+      }
+      function selectVoice(run){
+        // Enumeration prepares options only; it does not prove a voice works.
+        // Prefer the system on the first attempt. After a real failure, try a
+        // bounded set of matching voices; never select another language.
+        if(session.failures)refreshVoices();
+        const language=normalizeLanguage(run.part.language),candidates=matchingVoices(language);
+        const failed=session.failedVoiceChoices.get(language)||new Set();
+        const completed=completedVoiceChoices.get(language);
+        let selected=null;
+        if(completed&&!failed.has(completed)){
+          if(completed!==systemVoiceKey)selected=availableVoices.find(voice=>voiceKey(voice)===completed&&normalizeLanguage(voice.lang).split('-')[0]===language.split('-')[0])||null;
+          if(completed!==systemVoiceKey&&!selected)completedVoiceChoices.delete(language);
+          else{run.voiceKey=completed;run.voiceName=selected?.name||'System default';run.voiceCandidates=candidates.length;return selected;}
+        }
+        if(failed.size){
+          selected=candidates.find(voice=>!failed.has(voiceKey(voice)))||null;
+          // A temporary native failure may clear later. Once this finite set
+          // is exhausted, retry the system with the existing capped backoff.
+          if(!selected)failed.clear();
+        }
+        run.voiceKey=selected?voiceKey(selected):systemVoiceKey;
+        run.voiceName=selected?.name||'System default';run.voiceCandidates=candidates.length;
+        return selected;
+      }
+      refreshVoices();
+      // A late catalog must not restart, cancel, or enqueue any speech.
+      try{synth?.addEventListener?.('voiceschanged',refreshVoices);}catch(e){}
       function flags(){return {speaking:!!synth?.speaking,pending:!!synth?.pending,paused:!!synth?.paused};}
       function record(event,extra={}){
         events.push({ms:Math.round(performance.now()),event,part:part()?.kind||'',round:session?.round||0,attempt:(session?.failures||0)+1,...flags(),...extra});
@@ -281,6 +321,7 @@
       }
       function clearPlayback(cancelSpeech=false){
         const hadSpeech=!!utterance,hadNativeTail=pendingNativeTail;
+        const hadNativeWork=hadNativeTail||(hadSpeech&&(synth?.speaking||synth?.pending||synth?.paused));
         // iOS can silently lose activation. Previously successful speech does
         // not prove this NEW, idle/unconfirmed request was ever accepted.
         // Keep its replacement in Replay's gesture, not a delayed callback.
@@ -300,7 +341,7 @@
           try{synth?.cancel();}catch(e){}
           // reset()/stop() may run again before start(). Retain this deadline
           // across those calls so an old async native cancel cannot win.
-          if(speechStarted)nativeSettleUntil=performance.now()+120;
+          if(speechStarted||hadNativeWork)nativeSettleUntil=performance.now()+120;
           return true;
         }
         return false;
@@ -324,6 +365,18 @@
       }
       function finish(run,{blocked=false,unavailable=false,cancel=false,retry=false,reason='',drained=false,inferred=false}={}){
         if(!owns(run))return;
+        if(run.kind==='tts'&&run.voiceKey){
+          const language=normalizeLanguage(run.part.language);
+          if(blocked||retry){
+            const failed=session.failedVoiceChoices.get(language)||new Set();
+            failed.add(run.voiceKey);session.failedVoiceChoices.set(language,failed);
+            if(completedVoiceChoices.get(language)===run.voiceKey)completedVoiceChoices.delete(language);
+          }else if(drained&&!unavailable){
+            // Only a real native end confirms this choice. Neither a catalog,
+            // speaking=true, onstart, nor an inferred idle proves completion.
+            completedVoiceChoices.set(language,run.voiceKey);
+          }
+        }
         if(drained&&run.kind==='tts'&&!blocked&&!unavailable&&!retry)speechStarted=true;
         if(!blocked&&!unavailable&&!retry)run.part.resumeAt=0;
         clearPlayback(cancel);
@@ -339,12 +392,14 @@
           session.needsGesture=blocked;
           // A later permission loss requires a REAL word in the next gesture,
           // even when that word also has a recording. No silent re-priming.
-          if(blocked)speechStarted=false;
+          // An explicit denial did not accept that utterance; do not push the
+          // next permission-restoring request out of its activation gesture.
+          if(blocked){speechStarted=false;nativeSettleUntil=0;}
           report(session.needsGesture?'blocked':'retrying',reason||'voice-did-not-start');
           if(!session.needsGesture)schedule(Math.min(4000,500*2**Math.min(3,Math.max(0,session.failures-1))));
           return; // Failure must never skip the word or sentence.
         }
-        session.failures=0;session.needsGesture=false;
+        session.failures=0;session.needsGesture=false;session.failedVoiceChoices.clear();
         // Idle fallback never proves that a buggy native busy flag was right.
         // If the next item queues behind still-audible speech, do not let its
         // shorter cold-start watchdog cancel that older, long utterance.
@@ -387,12 +442,16 @@
         confirmedStart(run);
       }
       function startDeadline(run){
-        // WebKit's busy flag is not proof of audible output, but it is a good
-        // reason NOT to cancel at a short startup deadline. Allow enough time
-        // for an eventless sentence to finish; a truly stuck queue is finite.
+        // WebKit's busy flag can stay true without any native start event.
+        // A short lexical word gets bounded startup recovery, not the 45s+
+        // sentence allowance. This is never an audible-duration cutoff: the
+        // startup path is used only until positive native progress arrives.
         if(synth?.speaking||synth?.pending)run.everNativeBusy=true;
-        // A transient false flag must not shorten grace already granted.
-        const ownGrace=run.everNativeBusy?Math.max(run.startTimeout,run.speechBudget):run.startTimeout;
+        if(synth?.pending)run.everNativePending=true;
+        // Pending items may still be behind another native utterance. Do not
+        // apply the fast single-word recovery to an ambiguous queued request.
+        const ownGrace=run.shortStartTimeout&&!run.everNativePending?run.shortStartTimeout:(run.everNativeBusy?Math.max(run.startTimeout,run.speechBudget):run.startTimeout);
+        // An older possibly audible sentence always retains its full grace.
         return Math.max(ownGrace,(run.upstreamGraceUntil||0)-run.createdAt);
       }
       function watch(run){
@@ -436,9 +495,11 @@
       }
       function newCycle(kind){
         const time=performance.now(),item=part(),baseOffset=item.resumeAt||0,text=item.text.slice(baseOffset);
-        // The very first pass must tolerate a cold voice, too. These generous
-        // limits guard silence, not normal sentence length or punctuation gaps.
-        cycle={session,part:item,kind,baseOffset,text,createdAt:time,progressAt:time,position:0,began:false,everNativeBusy:false,idleAt:null,upstreamGraceUntil:session.upstreamGraceUntil||0,startTimeout:Math.min(20000,12000+session.failures*2000),speechBudget:Math.max(45000,text.length*1000+15000)};
+        const characters=Array.from(item.text).length;
+        const shortWord=item.kind==='word'&&!item.isSentence&&baseOffset===0&&characters<=12&&!/[\s.!?。！？｡．,，、;；:：…]/u.test(item.text);
+        // A long sentence may arrive in the word field. Classify the original
+        // part, not a short recovery suffix, and preserve sentence protection.
+        cycle={session,part:item,kind,baseOffset,text,createdAt:time,progressAt:time,position:0,began:false,everNativeBusy:false,everNativePending:false,idleAt:null,upstreamGraceUntil:session.upstreamGraceUntil||0,shortStartTimeout:shortWord?Math.max(8000,characters*900+4500):0,startTimeout:Math.min(20000,12000+session.failures*2000),speechBudget:Math.max(45000,text.length*1000+15000)};
         report('starting');return cycle;
       }
       function speak(){
@@ -451,8 +512,7 @@
           const u=new window.SpeechSynthesisUtterance(run.text);
           utterance=u;
           u.lang=run.part.language;u.rate=.84;u.pitch=1.04;u.volume=1;
-          // Let the system select an installed voice for this language.
-          // A voice being advertised by getVoices() is not proof it is usable.
+          const selectedVoice=selectVoice(run);if(selectedVoice)u.voice=selectedVoice;
           u.onstart=()=>{if(owns(run)){record('native-start');confirmedStart(run);}};
           u.onboundary=e=>speechProgress(run,e);
           u.onmark=e=>speechProgress(run,e);
@@ -461,7 +521,7 @@
           u.onend=()=>{if(owns(run)){record('native-end');finish(run,{drained:true});}};
           u.onerror=e=>{if(!owns(run))return;record('native-error',{reason:e?.error||'voice-error'});rememberPosition(run,e);finish(run,{blocked:e?.error==='not-allowed',cancel:true,retry:true,reason:e?.error||'voice-error'});};
           if(synth.paused)synth.resume();
-          record('speak-real-text',{characters:run.text.length,language:u.lang,gesture:window.navigator?.userActivation?.isActive??null});
+          record('speak-real-text',{characters:run.text.length,language:u.lang,voice:run.voiceName,voiceKey:run.voiceKey,matchingVoices:run.voiceCandidates,startDeadlineMs:Math.round(startDeadline(run)),gesture:window.navigator?.userActivation?.isActive??null});
           synth.speak(u);
           if(owns(run))watchTimer=setTimeout(()=>{if(!owns(run))return;watchTimer=null;watch(run);},250);
         }catch(error){
@@ -507,12 +567,13 @@
         stop('replace-item');
         const word=String(text||'').trim(),example=String(sentence||'').trim();
         if(!word||!canPlay())return;
-        const parts=[{kind:'word',text:word,language:language||'en-US',audioUrl:audioUrl||(example===word?sentenceAudioUrl:''),mediaFailed:false,resumeAt:0}];
+        const parts=[{kind:'word',text:word,isSentence:!!example&&example===word,language:language||'en-US',audioUrl:audioUrl||(example===word?sentenceAudioUrl:''),mediaFailed:false,resumeAt:0}];
         if(example&&example!==word)parts.push({kind:'sentence',text:example,language:sentenceLanguage||language||'en-US',audioUrl:sentenceAudioUrl,mediaFailed:false,resumeAt:0});
-        session={parts,partIndex:0,round:1,failures:0,needsGesture:false,unavailable:false,complete:false,needsSpeech:needsSpeech??parts.some(item=>!item.audioUrl)};
-        // Only settle a cancellation AFTER real speech was confirmed. Before
-        // activation, the useful speak() must remain in the user's gesture.
-        const settle=speechStarted?Math.max(0,nativeSettleUntil-performance.now()):0;
+        session={parts,partIndex:0,round:1,failures:0,failedVoiceChoices:new Map(),needsGesture:false,unavailable:false,complete:false,needsSpeech:needsSpeech??parts.some(item=>!item.audioUrl)};
+        // A canceled owned native-busy request also needs to settle, even if
+        // onstart never arrived. A genuinely idle/unaccepted request does not:
+        // its real replacement must remain inside the activation gesture.
+        const settle=Math.max(0,nativeSettleUntil-performance.now());
         if(settle){report('starting');schedule(settle);}else play();
       }
       function recover(fromGesture=false){
@@ -523,11 +584,14 @@
         const waitingToRetry=!cycle&&session.failures>0&&!session.unavailable&&!session.complete;
         const ignoredRetry=cycle?.kind==='tts'&&!cycle.began&&session.failures>0&&!speechStarted&&!synth?.speaking&&!synth?.pending;
         if(fromGesture&&(session.needsGesture||stalledStart||waitingToRetry||ignoredRetry)){
+          // The gesture may arrive just before the next watchdog tick. Apply
+          // the same failure accounting so it also tries the next candidate.
+          if(stalledStart)finish(cycle,{cancel:true,retry:true,reason:'voice-did-not-start'});
           if(repeatTimer!==null){clearTimeout(repeatTimer);repeatTimer=null;}
           clearPlayback(true);
           session.needsGesture=false;
           unlock();
-          const settle=speechStarted?Math.max(0,nativeSettleUntil-performance.now()):0;
+          const settle=Math.max(0,nativeSettleUntil-performance.now());
           if(settle)schedule(settle);else play();
         }else{
           if(fromGesture)unlock();
@@ -542,7 +606,8 @@
           status:lastStatus,reason:lastReason,speechAvailable:!!(synth&&window.SpeechSynthesisUtterance),
           speechStarted,repeat:!!shouldRepeat(),canPlay:!!canPlay(),...flags(),
           session:session?{part:part()?.kind,round:session.round,failures:session.failures,needsGesture:session.needsGesture,needsSpeech:session.needsSpeech}:null,
-          current:cycle?{engine:cycle.kind,started:cycle.began,ageMs:Math.round(performance.now()-cycle.createdAt),lastProgressMs:Math.round(performance.now()-cycle.progressAt),characters:cycle.text.length,language:cycle.part.language,lastCharIndex:cycle.lastCharIndex??null,progressEvents:cycle.progressEvents||0}:null,
+          voiceCatalogCount:availableVoices.length,
+          current:cycle?{engine:cycle.kind,started:cycle.began,ageMs:Math.round(performance.now()-cycle.createdAt),lastProgressMs:Math.round(performance.now()-cycle.progressAt),characters:cycle.text.length,language:cycle.part.language,voice:cycle.voiceName||null,voiceKey:cycle.voiceKey||null,matchingVoices:cycle.voiceCandidates??null,startDeadlineMs:cycle.kind==='tts'?Math.round(startDeadline(cycle)):null,sawPending:cycle.everNativePending,lastCharIndex:cycle.lastCharIndex??null,progressEvents:cycle.progressEvents||0}:null,
           events:events.map(event=>({...event}))
         };
       }
@@ -558,7 +623,7 @@
       if(status==='playing')label.textContent=(part==='sentence'?'SENTENCE':'WORD')+' · ROUND '+round;
       else if(status==='waiting')label.textContent='NEXT: '+(part==='sentence'?'SENTENCE':'WORD');
       else if(status==='starting')label.textContent='Starting '+(part==='sentence'?'sentence':'word')+' · ROUND '+round;
-      else if(status==='starting-delayed')label.textContent='Voice start delayed · tap 🔊';
+      else if(status==='starting-delayed')label.textContent='Voice starting slowly · automatic retry';
       else if(status==='retrying')label.textContent='Retrying '+(part||'voice')+' · '+(reason==='voice-did-not-start'?'start delayed':reason==='voice-stalled'?'voice stalled':['interrupted','canceled','voice-interrupted'].includes(reason)?'interrupted':'voice error');
       else if(status==='blocked')label.textContent='Tap 🔊 to enable voice';
       else if(status==='unavailable')label.textContent='Voice unavailable in this browser';
@@ -1014,7 +1079,7 @@
     });
     function captureAudioReport(){
       const snapshot={
-        build:document.querySelector('meta[name="pogo-audio-build"]')?.content||'r7',
+        build:document.querySelector('meta[name="pogo-audio-build"]')?.content||'r8',
         gameState:playState,wordNumber:current?current.index+1:null,
         muted,hidden:document.hidden,playback:wordSpeaker.diagnostics()
       };
