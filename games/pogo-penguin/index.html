@@ -7,7 +7,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
   <meta name="theme-color" content="#a9e9f8" />
   <meta name="description" content="Pogo Penguin — hop across ice floes and learn languages with GoLingo vocabulary." />
-  <meta name="pogo-audio-build" content="voice-recovery-20261201-r8" />
+  <meta name="pogo-audio-build" content="half-second-pause-20261201-r9" />
   <title>Pogo Penguin — GoLingo Language Adventure</title>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Nunito:wght@600;700;800;900&display=swap');
@@ -146,12 +146,12 @@
       <p>Paste the JSON from GoLingo. Every word keeps its own translation and pronunciation language.</p>
       <textarea id="jsonInput" spellcheck="false" aria-label="GoLingo vocabulary JSON" placeholder='{"primaryLanguage":"en","learningLanguage":"ja","words":[{"id":"101","word":"水","translation":"water"}]}'></textarea>
       <div class="settingLine"><label for="showTranslationSetting">Show translation after landing</label><input id="showTranslationSetting" type="checkbox" checked /></div>
-      <div class="settingLine"><label for="repeatSetting">Repeat word + sentence until next landing</label><input id="repeatSetting" type="checkbox" checked /></div>
+      <div class="settingLine"><label for="repeatSetting">Repeat word + sentence · 0.5 s pause</label><input id="repeatSetting" type="checkbox" checked /></div>
       <div class="settingLine"><label for="easySetting">Easy mode · ice never breaks</label><input id="easySetting" type="checkbox" checked /></div>
     <div class="settingsActions"><button class="primary" id="loadWords">LOAD WORDS</button><button class="secondaryBtn" id="exportBasket">EXPORT BASKET</button></div>
       <p id="importStatus" role="status">16 sample Japanese words are ready to play.</p>
       <details id="audioHelp">
-        <summary>Audio help · r8</summary>
+        <summary>Audio help · r9</summary>
         <p>This report captures playback before opening settings. It stays on your device and contains no lesson text or audio links.</p>
         <button id="copyAudioReport" type="button">Copy audio report</button>
         <textarea id="audioReport" readonly spellcheck="false" aria-label="Audio diagnostic report"></textarea>
@@ -257,6 +257,7 @@
     // browser's queued/speaking flag, confirm that an utterance has started.
     function createWordSpeaker({canPlay,shouldRepeat,repeatDelay=500,onState=()=>{}}){
       const synth=window.speechSynthesis;
+      const pollInterval=100;
       let session=null,cycle=null,repeatTimer=null,watchTimer=null;
       let utterance=null,speechStarted=false,media=null,mediaSource='';
       let pendingNativeTail=false,lastStatus='stopped',lastReason='',nativeSettleUntil=0;
@@ -365,6 +366,11 @@
       }
       function finish(run,{blocked=false,unavailable=false,cancel=false,retry=false,reason='',drained=false,inferred=false}={}){
         if(!owns(run))return;
+        // There is one pause budget, measured after completion. If a missing
+        // end event is recovered from idle, that observed silence already
+        // counts toward the same pause; never add a second pause afterward.
+        const observedPause=inferred&&run.idleAt!==null?Math.max(0,performance.now()-run.idleAt):0;
+        const nextDelay=Math.max(0,repeatDelay-observedPause);
         if(run.kind==='tts'&&run.voiceKey){
           const language=normalizeLanguage(run.part.language);
           if(blocked||retry){
@@ -400,6 +406,7 @@
           return; // Failure must never skip the word or sentence.
         }
         session.failures=0;session.needsGesture=false;session.failedVoiceChoices.clear();
+        record('completed-part',{evidence:inferred?'native-idle':drained?'native-end':'recording-ended',pauseAlreadyMs:Math.round(observedPause),nextDelayMs:nextDelay});
         // Idle fallback never proves that a buggy native busy flag was right.
         // If the next item queues behind still-audible speech, do not let its
         // shorter cold-start watchdog cancel that older, long utterance.
@@ -408,7 +415,7 @@
         if(last&&!shouldRepeat()){session.complete=true;report('complete');return;}
         session.partIndex=last?0:session.partIndex+1;
         if(last)session.round++;
-        report('waiting');schedule();
+        report('waiting');schedule(nextDelay);
       }
       function confirmedStart(run){
         if(!owns(run))return;
@@ -423,6 +430,8 @@
         const index=event?.charIndex;
         if(!Number.isFinite(index)||index<0||index>=run.text.length)return;
         run.lastCharIndex=Math.floor(index);
+        const length=event?.charLength;
+        run.lastCharLength=Number.isFinite(length)&&length>0?Math.min(Math.floor(length),run.text.length-run.lastCharIndex):0;
         const text=run.part.text;
         let offset=run.baseOffset+Math.floor(index);
         // charIndex is relative to this utterance, which may already be a
@@ -476,13 +485,26 @@
           if(!run.began&&age>=5000&&!run.delayedReported){
             run.delayedReported=true;report('starting-delayed','waiting-for-native-start');
           }
-          if((run.began||run.everNativeBusy)&&!synth?.speaking&&!synth?.pending&&!synth?.paused){
+          // A possibly queued successor must not infer another completion
+          // before it starts: otherwise false idle flags can fill the queue
+          // with extra repeats behind one still-speaking long sentence.
+          const canInferIdle=run.began||(run.everNativeBusy&&!run.upstreamGraceUntil);
+          if(canInferIdle&&!synth?.speaking&&!synth?.pending&&!synth?.paused){
             run.idleAt??=time;
+            // A delayed start or last-known middle position is ambiguous:
+            // preserve the existing long-sentence protection in those cases.
+            // This is recovery confirmation, not a second repeat pause.
+            const content=run.text.replace(/[\s\p{P}]+$/u,'');
+            const finalTokenStart=/\s/u.test(content)?content.search(/\S+$/u):-1;
+            const finalPosition=run.lastCharIndex+(run.lastCharLength||1)>=content.length||(finalTokenStart>=0&&run.lastCharIndex>=finalTokenStart);
+            const singleLatinWord=run.part.kind==='word'&&!run.part.isSentence&&/^[\p{Script=Latin}\p{M}'’\-]+$/u.test(content);
+            const unresolvedPosition=!run.shortStartTimeout&&!singleLatinWord&&Number.isFinite(run.lastCharIndex)&&!finalPosition;
+            const idleConfirmation=(!run.began&&!run.shortStartTimeout)||unresolvedPosition?Math.max(2000,repeatDelay):repeatDelay;
             // Last-resort fallback if the native completion event was missed.
             // A normal word boundary does not mean speech was interrupted.
             // Finish without canceling: if flags were wrong, the next item is
             // safely queued behind native speech, never used to cut it short.
-            if(time-run.idleAt>=2000&&time-run.progressAt>=2000){
+            if(time-run.idleAt>=idleConfirmation&&time-run.progressAt>=idleConfirmation){
               finish(run,{inferred:true});return;
             }
           }else run.idleAt=null;
@@ -491,7 +513,7 @@
             finish(run,{cancel:true,retry:true,reason:'voice-stalled'});return;
           }
         }
-        watchTimer=setTimeout(()=>{if(!owns(run))return;watchTimer=null;watch(run);},250);
+        watchTimer=setTimeout(()=>{if(!owns(run))return;watchTimer=null;watch(run);},pollInterval);
       }
       function newCycle(kind){
         const time=performance.now(),item=part(),baseOffset=item.resumeAt||0,text=item.text.slice(baseOffset);
@@ -523,7 +545,7 @@
           if(synth.paused)synth.resume();
           record('speak-real-text',{characters:run.text.length,language:u.lang,voice:run.voiceName,voiceKey:run.voiceKey,matchingVoices:run.voiceCandidates,startDeadlineMs:Math.round(startDeadline(run)),gesture:window.navigator?.userActivation?.isActive??null});
           synth.speak(u);
-          if(owns(run))watchTimer=setTimeout(()=>{if(!owns(run))return;watchTimer=null;watch(run);},250);
+          if(owns(run))watchTimer=setTimeout(()=>{if(!owns(run))return;watchTimer=null;watch(run);},pollInterval);
         }catch(error){
           finish(run,{blocked:error.name==='NotAllowedError',cancel:true,retry:true,reason:error.name||'voice-error'});
         }
@@ -560,7 +582,7 @@
           media.onended=()=>finish(run);
           media.onerror=()=>fallback(run);
           media.play()?.catch(()=>fallback(run));
-          if(owns(run))watchTimer=setTimeout(()=>{if(!owns(run))return;watchTimer=null;watch(run);},250);
+          if(owns(run))watchTimer=setTimeout(()=>{if(!owns(run))return;watchTimer=null;watch(run);},pollInterval);
         }catch(error){fallback(run);}
       }
       function start({text,language,audioUrl='',sentence='',sentenceAudioUrl='',sentenceLanguage,needsSpeech}){
@@ -604,10 +626,10 @@
       function diagnostics(){
         return {
           status:lastStatus,reason:lastReason,speechAvailable:!!(synth&&window.SpeechSynthesisUtterance),
-          speechStarted,repeat:!!shouldRepeat(),canPlay:!!canPlay(),...flags(),
+          speechStarted,repeat:!!shouldRepeat(),repeatPauseMs:repeatDelay,canPlay:!!canPlay(),...flags(),
           session:session?{part:part()?.kind,round:session.round,failures:session.failures,needsGesture:session.needsGesture,needsSpeech:session.needsSpeech}:null,
           voiceCatalogCount:availableVoices.length,
-          current:cycle?{engine:cycle.kind,started:cycle.began,ageMs:Math.round(performance.now()-cycle.createdAt),lastProgressMs:Math.round(performance.now()-cycle.progressAt),characters:cycle.text.length,language:cycle.part.language,voice:cycle.voiceName||null,voiceKey:cycle.voiceKey||null,matchingVoices:cycle.voiceCandidates??null,startDeadlineMs:cycle.kind==='tts'?Math.round(startDeadline(cycle)):null,sawPending:cycle.everNativePending,lastCharIndex:cycle.lastCharIndex??null,progressEvents:cycle.progressEvents||0}:null,
+          current:cycle?{engine:cycle.kind,started:cycle.began,ageMs:Math.round(performance.now()-cycle.createdAt),lastProgressMs:Math.round(performance.now()-cycle.progressAt),characters:cycle.text.length,language:cycle.part.language,voice:cycle.voiceName||null,voiceKey:cycle.voiceKey||null,matchingVoices:cycle.voiceCandidates??null,startDeadlineMs:cycle.kind==='tts'?Math.round(startDeadline(cycle)):null,sawPending:cycle.everNativePending,lastCharIndex:cycle.lastCharIndex??null,lastCharLength:cycle.lastCharLength??null,progressEvents:cycle.progressEvents||0}:null,
           events:events.map(event=>({...event}))
         };
       }
@@ -621,7 +643,7 @@
       label.setAttribute('data-audio-reason',reason||'');
       label.setAttribute('data-audio-failures',String(failures));
       if(status==='playing')label.textContent=(part==='sentence'?'SENTENCE':'WORD')+' · ROUND '+round;
-      else if(status==='waiting')label.textContent='NEXT: '+(part==='sentence'?'SENTENCE':'WORD');
+      else if(status==='waiting')label.textContent='0.5 s pause · NEXT: '+(part==='sentence'?'SENTENCE':'WORD');
       else if(status==='starting')label.textContent='Starting '+(part==='sentence'?'sentence':'word')+' · ROUND '+round;
       else if(status==='starting-delayed')label.textContent='Voice starting slowly · automatic retry';
       else if(status==='retrying')label.textContent='Retrying '+(part||'voice')+' · '+(reason==='voice-did-not-start'?'start delayed':reason==='voice-stalled'?'voice stalled':['interrupted','canceled','voice-interrupted'].includes(reason)?'interrupted':'voice error');
@@ -629,7 +651,7 @@
       else if(status==='unavailable')label.textContent='Voice unavailable in this browser';
       else if(status==='complete')label.textContent='WORD + SENTENCE · REPEAT OFF';
       else label.textContent=muted?'SOUND OFF':repeatSpeech?'WORD + SENTENCE · REPEAT ON':'WORD + SENTENCE · REPEAT OFF';
-      label.title=reason||'The word and its sentence repeat until your next landing.';
+      label.title=reason||'The word and its sentence repeat with a 0.5 second pause until your next landing.';
       $('replayWord').setAttribute('aria-label',status==='blocked'?'Resume word and sentence audio':'Replay word and sentence');
     }
     const wordSpeaker=createWordSpeaker({canPlay:speechActive,shouldRepeat:()=>repeatSpeech,repeatDelay:500,onState:updateAudioStatus});
@@ -1079,7 +1101,7 @@
     });
     function captureAudioReport(){
       const snapshot={
-        build:document.querySelector('meta[name="pogo-audio-build"]')?.content||'r8',
+        build:document.querySelector('meta[name="pogo-audio-build"]')?.content||'r9',
         gameState:playState,wordNumber:current?current.index+1:null,
         muted,hidden:document.hidden,playback:wordSpeaker.diagnostics()
       };
