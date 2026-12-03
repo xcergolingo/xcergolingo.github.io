@@ -7,7 +7,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
   <meta name="theme-color" content="#a9e9f8" />
   <meta name="description" content="Pogo Penguin — hop across ice floes and learn languages with GoLingo vocabulary." />
-  <meta name="pogo-audio-build" content="compact-word-trace-20261203-r11" />
+  <meta name="pogo-audio-build" content="below-word-trace-20261203-r12" />
   <title>Pogo Penguin — GoLingo Language Adventure</title>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Nunito:wght@600;700;800;900&display=swap');
@@ -49,9 +49,13 @@
     #sentenceTranslation { color:#af5b3c; font-size:12px; line-height:1.4; margin-top:4px; }
     #sentenceTranslation.hidden { display:none; }
     #wordMain { white-space:pre-wrap; }
-    .wordToken { display:inline; padding:1px 0; margin:0; border-radius:4px; background:transparent; font:inherit; line-height:inherit; color:inherit; text-align:inherit; overflow-wrap:anywhere; text-decoration:underline; text-decoration-color:#6eb3ca; text-decoration-thickness:1px; text-underline-offset:3px; -webkit-touch-callout:none; }
-    #wordText .wordToken { touch-action:none; }
-    .wordToken:active, .wordToken.tracing { background:#b9e9f4; text-decoration-color:#287b9a; }
+    .wordToken { display:inline-grid; grid-template-columns:minmax(0,1fr); grid-template-rows:auto 24px; vertical-align:baseline; max-width:100%; padding:1px 0; margin:0; border-radius:4px; background:transparent; font:inherit; line-height:inherit; color:inherit; text-align:inherit; overflow-wrap:anywhere; -webkit-touch-callout:none; }
+    .wordGlyph { display:block; line-height:1.25; border-radius:4px; }
+    .wordTraceTrack { display:block; position:relative; width:100%; height:24px; }
+    .wordTraceTrack::after { content:''; position:absolute; left:0; right:0; bottom:4px; height:2px; border-radius:2px; background:#83b8c9; opacity:.65; }
+    #wordText .wordToken, #wordText .wordToken * { touch-action:none; }
+    .wordToken:active .wordGlyph, .wordToken.tracing .wordGlyph { background:#b9e9f4; color:#145878; }
+    .wordToken:active .wordTraceTrack::after, .wordToken.tracing .wordTraceTrack::after { height:3px; background:#287b9a; opacity:1; }
     .srOnly { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
     #audioStatus { display:none; }
     #wordButtons { display:flex; gap:4px; align-items:center; }
@@ -143,7 +147,7 @@
       <div id="wordLine"><div id="wordMain" dir="auto">水</div><div id="wordTranslation" class="hidden" dir="auto">water</div></div>
       <div id="sentenceBlock" hidden><div id="sentenceMain" dir="auto" aria-label="Practice sentence"></div><div id="sentenceTranslation" dir="auto"></div></div>
     </div>
-    <div id="wordTapHint" class="srOnly">Tap a word to read from there. Double-tap or Shift+Enter for that word only. Hold and slide across words to hear each word under your finger. Swipe the translation or blank space to scroll longer text.</div>
+    <div id="wordTapHint" class="srOnly">Slide along the small lines below the words to hear the word above your finger. Tap the word itself to read from there. Double-tap or Shift+Enter for that word only. Swipe the translation or blank space to scroll longer text.</div>
     <div id="audioStatus" aria-live="off" hidden>WORD + SENTENCE · REPEAT ON</div>
   </div>
   <div id="toast" role="status" aria-live="polite"><div id="toastTitle">PERFECT!</div><div id="toastSub">+100 POINTS</div></div>
@@ -172,8 +176,8 @@
     <div class="settingsActions"><button class="primary" id="loadWords">LOAD WORDS</button><button class="secondaryBtn" id="exportBasket">EXPORT BASKET</button></div>
       <p id="importStatus" role="status">16 sample Japanese words are ready to play.</p>
       <details id="audioHelp">
-        <summary>Audio help · r11</summary>
-        <p>Tap a word to read from there; double-tap for that word only. Hold and slide across words to hear the word under your finger. Swipe the translation or blank space to scroll longer text. Sentence hides only the example text; the arrow hides the whole word card.</p>
+        <summary>Audio help · r12</summary>
+        <p>Slide along the small lines below the words to hear the word above your finger without covering it. Touching a line speaks only that word. Tap the word itself to read from there; double-tap for that word only. Swipe the translation or blank space to scroll longer text. Sentence hides only the example text; the arrow hides the whole word card.</p>
         <p>This report captures playback before opening settings. It stays on your device and contains no lesson text or audio links.</p>
         <button id="copyAudioReport" type="button">Copy audio report</button>
         <textarea id="audioReport" readonly spellcheck="false" aria-label="Audio diagnostic report"></textarea>
@@ -387,11 +391,14 @@
         const next=target&&isValid(target)?target:run.target;
         run.lastWord=next;onWord(next);return true;
       }
-      function down({pointerId,x,y,target}){
+      function down({pointerId,x,y,target,immediate=false}){
         if(owner)return false; // A second finger never takes the first one.
         suppressUntil=0;
         if(!target||!isValid(target))return false;
         const run={pointerId,x,y,target,lastWord:null,traced:false};owner=run;
+        // A dedicated below-word track already means word-only reading; no
+        // tap/double-tap arbitration or stationary-hold delay is needed there.
+        if(immediate)return begin(run,run.target);
         holdTimer=setTimeout(()=>begin(run,run.target),holdDelay);
         return true;
       }
@@ -428,12 +435,17 @@
       for(const part of segmentLessonText(text,context.language)){
         if(!part.isWordLike){fragment.appendChild(document.createTextNode(part.segment));continue;}
         const button=document.createElement('button');
-        button.type='button';button.className='wordToken';button.textContent=part.segment;
+        button.type='button';button.className='wordToken';
+        const glyph=document.createElement('span');glyph.className='wordGlyph';glyph.textContent=part.segment;
+        const track=document.createElement('span');track.className='wordTraceTrack';track.setAttribute('aria-hidden','true');
+        // The track is empty: spoken text and original UTF-16 offsets stay
+        // unchanged. Its own space lies below the glyph, never over the text.
+        button.appendChild(glyph);button.appendChild(track);
         button.setAttribute('aria-label',`Read from ${part.segment}; double-tap for this word only`);
         button.setAttribute('aria-describedby','wordTapHint');
         button.setAttribute('data-word-start',String(context.offset+part.index));
         button.setAttribute('data-word-source',context.surface);
-        button.title='Tap: read to the end of this sentence. Double-tap or Shift+Enter: this word only. Hold and slide: hear each word.';
+        button.title='Slide below the words: hear the word above your finger. Tap text: read to sentence end. Double-tap or Shift+Enter: word only.';
         wordTapTargets.set(button,{...context,start:context.offset+part.index,word:part.segment});
         fragment.appendChild(button);
       }
@@ -889,9 +901,10 @@
     ui.wordDock.addEventListener('pointerdown',event=>{
       if(event.isPrimary===false||(event.button!==undefined&&event.button!==0))return;
       const button=event.target?.closest?.('.wordToken');
-      const accepted=wordTraceController.down({pointerId:event.pointerId,x:event.clientX,y:event.clientY,target:button});
-      if(accepted){tracePointerId=event.pointerId;event.stopPropagation();}
-    });
+      const belowWord=!!event.target?.closest?.('.wordTraceTrack');
+      const accepted=wordTraceController.down({pointerId:event.pointerId,x:event.clientX,y:event.clientY,target:button,immediate:belowWord});
+      if(accepted){tracePointerId=event.pointerId;if(belowWord)event.preventDefault();event.stopPropagation();}
+    },{passive:false});
     document.addEventListener('pointermove',event=>{
       if(event.pointerId!==tracePointerId)return;
       if(wordTraceController.move({pointerId:event.pointerId,x:event.clientX,y:event.clientY,target:traceTargetAt(event)})){
@@ -1378,7 +1391,7 @@
     });
     function captureAudioReport(){
       const snapshot={
-        build:document.querySelector('meta[name="pogo-audio-build"]')?.content||'r11',
+        build:document.querySelector('meta[name="pogo-audio-build"]')?.content||'r12',
         gameState:playState,wordNumber:current?current.index+1:null,
         muted,hidden:document.hidden,playback:wordSpeaker.diagnostics()
       };
