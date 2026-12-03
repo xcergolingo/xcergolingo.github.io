@@ -7,7 +7,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
   <meta name="theme-color" content="#a9e9f8" />
   <meta name="description" content="Pogo Penguin — hop across ice floes and learn languages with GoLingo vocabulary." />
-  <meta name="pogo-audio-build" content="half-second-pause-20261201-r9" />
+  <meta name="pogo-audio-build" content="tap-word-reading-20261202-r10" />
   <title>Pogo Penguin — GoLingo Language Adventure</title>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Nunito:wght@600;700;800;900&display=swap');
@@ -38,12 +38,24 @@
     #wordMain { font:700 clamp(17px,5.3vw,24px)/1.15 'Fredoka',sans-serif; color:#215c77; overflow-wrap:anywhere; }
     #wordTranslation { font-size:12px; line-height:1.3; font-weight:800; color:#cd6f4d; margin-top:4px; }
     #wordTranslation.hidden { display:none; }
+    #wordText { max-height:30dvh; overflow-y:auto; overscroll-behavior:contain; touch-action:pan-y; }
+    #wordText * { touch-action:pan-y; }
+    #sentenceBlock { margin-top:8px; padding-top:7px; border-top:1px solid #b9dfe9; }
+    #sentenceBlock[hidden] { display:none; }
+    #sentenceMain { color:#215c77; font-size:16px; line-height:1.8; font-weight:800; white-space:pre-wrap; overflow-wrap:anywhere; }
+    #sentenceTranslation { color:#af5b3c; font-size:14px; line-height:1.4; margin-top:4px; }
+    #sentenceTranslation.hidden { display:none; }
+    #wordMain { white-space:pre-wrap; line-height:1.45; }
+    .wordToken { display:inline; padding:3px 1px; margin:0; border-radius:4px; background:transparent; font:inherit; line-height:inherit; color:inherit; text-align:inherit; overflow-wrap:anywhere; text-decoration:underline; text-decoration-color:#6eb3ca; text-decoration-thickness:1px; text-underline-offset:3px; }
+    .wordToken:active { background:#c1edf6; }
+    #wordTapHint { margin-top:7px; color:#3c7991; font-size:12px; line-height:1.35; }
     #audioStatus { margin-top:7px; color:#397d9d; font-size:11px; line-height:1.3; font-weight:800; }
     #audioStatus[data-state="blocked"] { color:#ad572d; }
     #wordButtons { display:flex; gap:5px; align-items:center; }
     .wordSmallBtn { border:1px solid #d4eef5; background:#ffffffbd; border-radius:9px; min-width:27px; height:27px; padding:0 5px; font-size:12px; font-weight:900; color:#397d9d; }
     #wordDock.collapsed { padding:6px; min-width:0; }
     #wordDock.collapsed #wordMain, #wordDock.collapsed #wordTranslation, #wordDock.collapsed #wordCount, #wordDock.collapsed #translationToggle, #wordDock.collapsed #audioStatus { display:none; }
+    #wordDock.collapsed #wordText, #wordDock.collapsed #wordTapHint { display:none; }
     #wordDock.collapsed .wordHead { margin:0; }
     #wordDock.collapsed #dockCollapse { transform:rotate(180deg); }
     #bottomUi { pointer-events: none; position: absolute; z-index: 5; left: 12px; right: 12px; bottom: max(24px, env(safe-area-inset-bottom)); display: grid; justify-items: center; gap: 12px; transition: opacity .15s; }
@@ -122,7 +134,11 @@
   </header>
   <div id="wordDock" class="hidden" aria-live="polite">
     <div class="wordHead"><span id="wordCount">WORDS 1 / 16</span><div id="wordButtons"><button class="wordSmallBtn" id="replayWord" aria-label="Repeat current word">🔊</button><button class="wordSmallBtn" id="translationToggle" aria-label="Show translation">译</button><button class="wordSmallBtn" id="dockCollapse" aria-label="Collapse word card">⌃</button></div></div>
-    <div id="wordMain">水</div><div id="wordTranslation" class="hidden">water</div>
+    <div id="wordText">
+      <div id="wordMain" dir="auto">水</div><div id="wordTranslation" class="hidden" dir="auto">water</div>
+      <div id="sentenceBlock" hidden><div id="sentenceMain" dir="auto" aria-label="Practice sentence"></div><div id="sentenceTranslation" dir="auto"></div></div>
+    </div>
+    <div id="wordTapHint">Tap: read from here<br />Double-tap: word only</div>
     <div id="audioStatus" aria-live="off">WORD + SENTENCE · REPEAT ON</div>
   </div>
   <div id="toast" role="status" aria-live="polite"><div id="toastTitle">PERFECT!</div><div id="toastSub">+100 POINTS</div></div>
@@ -151,7 +167,7 @@
     <div class="settingsActions"><button class="primary" id="loadWords">LOAD WORDS</button><button class="secondaryBtn" id="exportBasket">EXPORT BASKET</button></div>
       <p id="importStatus" role="status">16 sample Japanese words are ready to play.</p>
       <details id="audioHelp">
-        <summary>Audio help · r9</summary>
+        <summary>Audio help · r10</summary>
         <p>This report captures playback before opening settings. It stays on your device and contains no lesson text or audio links.</p>
         <button id="copyAudioReport" type="button">Copy audio report</button>
         <textarea id="audioReport" readonly spellcheck="false" aria-label="Audio diagnostic report"></textarea>
@@ -213,6 +229,8 @@
     let vocabulary=DEMO_WORDS,learningLanguage='ja',primaryLanguage='en';
     let showTranslation=true,repeatSpeech=true,easyMode=true,pausedFrom='title';
     let collected=[],seenWords=new Set(),audioWordIndex=-1;
+    let wordTapController=null,renderedWordItem=null,renderedWordIndex=-1,renderedWordLanguage='';
+    const wordTapTargets=new WeakMap();
     const wordTextures=new Map();
     const LANGUAGES={ja:'ja-JP',zh:'zh-CN',ko:'ko-KR',en:'en-US',es:'es-ES',fr:'fr-FR',de:'de-DE',pt:'pt-PT',it:'it-IT',vi:'vi-VN',ru:'ru-RU',ar:'ar-SA',hi:'hi-IN',th:'th-TH',uk:'uk-UA',nl:'nl-NL',sv:'sv-SE'};
     const wordAt=index=>vocabulary[Math.max(0,index)%vocabulary.length];
@@ -244,13 +262,117 @@
     function updateWordCard(){
       const f=current;if(!f)return;
       const w=wordAt(f.index);
-      ui.wordMain.textContent=w.word;
+      const language=lessonVoiceLanguage(w);
+      if(renderedWordItem!==w||renderedWordIndex!==f.index||renderedWordLanguage!==language){
+        wordTapController?.cancel();
+        renderedWordItem=w;renderedWordIndex=f.index;renderedWordLanguage=language;
+        const sentence=String(w.sentence||'').trim(),word=String(w.word||'');
+        const offset=sentence?sentenceWordOffset(sentence,word,language):-1;
+        renderInteractiveText(ui.wordMain,word,{item:w,floeIndex:f.index,language,surface:'word',text:offset>=0?sentence:word,offset:Math.max(0,offset)});
+        $('sentenceBlock').hidden=!sentence||sentence===word;
+        renderInteractiveText($('sentenceMain'),sentence&&sentence!==word?sentence:'',{item:w,floeIndex:f.index,language,surface:'sentence',text:sentence,offset:0});
+      }
       ui.wordTranslation.textContent=w.translation||'No translation provided';
       ui.wordTranslation.classList.toggle('hidden',!showTranslation);
+      $('sentenceTranslation').textContent=w.sentenceTranslation||'';
+      $('sentenceTranslation').classList.toggle('hidden',!showTranslation||!w.sentenceTranslation);
       ui.wordCount.textContent=`WORDS ${collected.length} / ${vocabulary.length}`;
       ui.translationToggle.textContent=showTranslation?'EN✓':'译';
       ui.translationToggle.setAttribute('aria-label',showTranslation?'Hide translation':'Show translation');
       ui.wordDock.classList.toggle('hidden',playState==='title'||playState==='gameover');
+    }
+    // WORD_TAPS_BEGIN
+    function segmentLessonText(value,language){
+      const text=String(value||'');
+      try{
+        let segmenter;
+        try{segmenter=new Intl.Segmenter(String(language||'en').replace(/_/g,'-'),{granularity:'word'});}
+        catch(e){segmenter=new Intl.Segmenter(undefined,{granularity:'word'});}
+        return Array.from(segmenter.segment(text),part=>({segment:part.segment,index:part.index,isWordLike:!!part.isWordLike||/[\p{L}\p{N}]/u.test(part.segment)}));
+      }catch(e){}
+      // Older engines: preserve exact text and UTF-16 offsets. CJK fallback
+      // uses individual characters, not guessed dictionary word boundaries.
+      const result=[],pattern=/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]\p{M}*|[\p{L}\p{M}\p{N}]+(?:['’\-][\p{L}\p{M}\p{N}]+)*/gu;
+      let end=0;
+      for(const match of text.matchAll(pattern)){
+        if(match.index>end)result.push({segment:text.slice(end,match.index),index:end,isWordLike:false});
+        result.push({segment:match[0],index:match.index,isWordLike:true});end=match.index+match[0].length;
+      }
+      if(end<text.length)result.push({segment:text.slice(end),index:end,isWordLike:false});
+      return result;
+    }
+    function sentenceTailAt(value,start,language){
+      const text=String(value||'');
+      if(!Number.isInteger(start)||start<0||start>=text.length)return '';
+      // Segmenter offsets are code-unit offsets, never indices in split words.
+      if(start>0&&/[\uDC00-\uDFFF]/u.test(text[start])&&/[\uD800-\uDBFF]/u.test(text[start-1]))start--;
+      try{
+        let segmenter;
+        try{segmenter=new Intl.Segmenter(String(language||'en').replace(/_/g,'-'),{granularity:'sentence'});}
+        catch(e){segmenter=new Intl.Segmenter(undefined,{granularity:'sentence'});}
+        for(const part of segmenter.segment(text)){
+          const end=part.index+part.segment.length;
+          if(start>=part.index&&start<end)return text.slice(start,end).trim();
+        }
+      }catch(e){}
+      const tail=text.slice(start),ending=tail.match(/(?:[。！？｡．]+["'’”»」』】）)\]]*|[.!?]+["'’”»」』】）)\]]*(?=\s|$))/u);
+      return (ending?tail.slice(0,ending.index+ending[0].length):tail).trim();
+    }
+    function sentenceWordOffset(sentence,word,language){
+      if(!word)return -1;
+      const parts=segmentLessonText(sentence,language),starts=new Set(parts.map(part=>part.index)),ends=new Set(parts.map(part=>part.index+part.segment.length));
+      for(let at=sentence.indexOf(word);at>=0;at=sentence.indexOf(word,at+1)){
+        if(starts.has(at)&&ends.has(at+word.length))return at;
+      }
+      return -1;
+    }
+    function createWordTapController({onPrepare,onPlay,isValid=()=>true,delay=300}){
+      let pending=null,timer=null,generation=0,pendingUntil=0;
+      const same=(a,b)=>a.text===b.text&&a.start===b.start&&a.word===b.word&&a.language===b.language&&a.floeIndex===b.floeIndex&&a.item===b.item&&a.surface===b.surface;
+      function cancel(){generation++;if(timer!==null)clearTimeout(timer);timer=null;pending=null;pendingUntil=0;}
+      function tap(target){
+        if(!isValid(target)){cancel();return false;}
+        if(pending&&performance.now()<pendingUntil&&same(pending,target)){
+          cancel();onPlay(target,true);return true;
+        }
+        cancel();pending=target;pendingUntil=performance.now()+delay;const owner=generation;
+        onPrepare(target);
+        // One direct short timer distinguishes a double tap. Do not put an
+        // await, network request, or silent TTS primer ahead of real playback.
+        timer=setTimeout(()=>{
+          if(generation!==owner)return;
+          timer=null;pending=null;
+          if(isValid(target))onPlay(target,false);
+        },delay);
+        return true;
+      }
+      function playWord(target){
+        cancel();if(!isValid(target))return false;
+        onPrepare(target);onPlay(target,true);return true;
+      }
+      return {tap,playWord,cancel,pending:()=>!!pending};
+    }
+    // WORD_TAPS_END
+    function lessonVoiceLanguage(item){
+      const language=item.language||learningLanguage,short=language.toLowerCase().split('-')[0];
+      return LANGUAGES[short]||language;
+    }
+    function renderInteractiveText(container,text,context){
+      const fragment=document.createDocumentFragment();
+      for(const part of segmentLessonText(text,context.language)){
+        if(!part.isWordLike){fragment.appendChild(document.createTextNode(part.segment));continue;}
+        const button=document.createElement('button');
+        button.type='button';button.className='wordToken';button.textContent=part.segment;
+        button.setAttribute('aria-label',`Read from ${part.segment}; double-tap for this word only`);
+        button.setAttribute('aria-describedby','wordTapHint');
+        button.setAttribute('data-word-start',String(context.offset+part.index));
+        button.setAttribute('data-word-source',context.surface);
+        button.title='Tap: read to the end of this sentence. Double-tap or Shift+Enter: this word only.';
+        wordTapTargets.set(button,{...context,start:context.offset+part.index,word:part.segment});
+        fragment.appendChild(button);
+      }
+      container.replaceChildren(fragment);
+      container.setAttribute('lang',context.language);
     }
     // WORD_SPEAKER_BEGIN
     // One floe owns a word -> sentence playlist. Native start events, NOT the
@@ -311,7 +433,7 @@
       }
       function report(status,reason=''){
         lastStatus=status;lastReason=reason;record(status,{reason});
-        try{onState({status,reason,part:part()?.kind||'',text:part()?.text||'',round:session?.round||0,failures:session?.failures||0});}catch(e){}
+        try{onState({status,reason,part:part()?.kind||'',text:part()?.text||'',round:session?.round||0,failures:session?.failures||0,selection:!!session?.selection});}catch(e){}
       }
       // This only resumes a paused engine. Activation is the REAL word in
       // start()/recover(), called directly from Start/Replay's gesture.
@@ -585,13 +707,13 @@
           if(owns(run))watchTimer=setTimeout(()=>{if(!owns(run))return;watchTimer=null;watch(run);},pollInterval);
         }catch(error){fallback(run);}
       }
-      function start({text,language,audioUrl='',sentence='',sentenceAudioUrl='',sentenceLanguage,needsSpeech}){
+      function start({text,language,audioUrl='',sentence='',sentenceAudioUrl='',sentenceLanguage,needsSpeech,partKind='word',selection=false}){
         stop('replace-item');
         const word=String(text||'').trim(),example=String(sentence||'').trim();
         if(!word||!canPlay())return;
-        const parts=[{kind:'word',text:word,isSentence:!!example&&example===word,language:language||'en-US',audioUrl:audioUrl||(example===word?sentenceAudioUrl:''),mediaFailed:false,resumeAt:0}];
+        const parts=[{kind:partKind==='sentence'?'sentence':'word',text:word,isSentence:partKind==='sentence'||!!example&&example===word,language:language||'en-US',audioUrl:audioUrl||(example===word?sentenceAudioUrl:''),mediaFailed:false,resumeAt:0}];
         if(example&&example!==word)parts.push({kind:'sentence',text:example,language:sentenceLanguage||language||'en-US',audioUrl:sentenceAudioUrl,mediaFailed:false,resumeAt:0});
-        session={parts,partIndex:0,round:1,failures:0,failedVoiceChoices:new Map(),needsGesture:false,unavailable:false,complete:false,needsSpeech:needsSpeech??parts.some(item=>!item.audioUrl)};
+        session={parts,partIndex:0,round:1,failures:0,failedVoiceChoices:new Map(),needsGesture:false,unavailable:false,complete:false,selection:!!selection,needsSpeech:needsSpeech??parts.some(item=>!item.audioUrl)};
         // A canceled owned native-busy request also needs to settle, even if
         // onstart never arrived. A genuinely idle/unaccepted request does not:
         // its real replacement must remain inside the activation gesture.
@@ -627,7 +749,7 @@
         return {
           status:lastStatus,reason:lastReason,speechAvailable:!!(synth&&window.SpeechSynthesisUtterance),
           speechStarted,repeat:!!shouldRepeat(),repeatPauseMs:repeatDelay,canPlay:!!canPlay(),...flags(),
-          session:session?{part:part()?.kind,round:session.round,failures:session.failures,needsGesture:session.needsGesture,needsSpeech:session.needsSpeech}:null,
+          session:session?{part:part()?.kind,round:session.round,failures:session.failures,needsGesture:session.needsGesture,needsSpeech:session.needsSpeech,selection:session.selection}:null,
           voiceCatalogCount:availableVoices.length,
           current:cycle?{engine:cycle.kind,started:cycle.began,ageMs:Math.round(performance.now()-cycle.createdAt),lastProgressMs:Math.round(performance.now()-cycle.progressAt),characters:cycle.text.length,language:cycle.part.language,voice:cycle.voiceName||null,voiceKey:cycle.voiceKey||null,matchingVoices:cycle.voiceCandidates??null,startDeadlineMs:cycle.kind==='tts'?Math.round(startDeadline(cycle)):null,sawPending:cycle.everNativePending,lastCharIndex:cycle.lastCharIndex??null,lastCharLength:cycle.lastCharLength??null,progressEvents:cycle.progressEvents||0}:null,
           events:events.map(event=>({...event}))
@@ -637,25 +759,59 @@
     }
     // WORD_SPEAKER_END
     const speechActive=()=>!muted&&!document.hidden&&['playing','charging','jumping'].includes(playState);
-    function updateAudioStatus({status,part,round,reason,failures=0}){
+    function updateAudioStatus({status,part,round,reason,failures=0,selection=false}){
       const label=$('audioStatus');if(!label)return;
       label.setAttribute('data-state',status);
       label.setAttribute('data-audio-reason',reason||'');
       label.setAttribute('data-audio-failures',String(failures));
-      if(status==='playing')label.textContent=(part==='sentence'?'SENTENCE':'WORD')+' · ROUND '+round;
-      else if(status==='waiting')label.textContent='0.5 s pause · NEXT: '+(part==='sentence'?'SENTENCE':'WORD');
+      const partLabel=selection?(part==='sentence'?'FROM TAPPED WORD':'TAPPED WORD ONLY'):(part==='sentence'?'SENTENCE':'WORD');
+      if(status==='playing')label.textContent=partLabel+' · ROUND '+round;
+      else if(status==='waiting')label.textContent='0.5 s pause · NEXT: '+partLabel;
       else if(status==='starting')label.textContent='Starting '+(part==='sentence'?'sentence':'word')+' · ROUND '+round;
       else if(status==='starting-delayed')label.textContent='Voice starting slowly · automatic retry';
       else if(status==='retrying')label.textContent='Retrying '+(part||'voice')+' · '+(reason==='voice-did-not-start'?'start delayed':reason==='voice-stalled'?'voice stalled':['interrupted','canceled','voice-interrupted'].includes(reason)?'interrupted':'voice error');
       else if(status==='blocked')label.textContent='Tap 🔊 to enable voice';
       else if(status==='unavailable')label.textContent='Voice unavailable in this browser';
-      else if(status==='complete')label.textContent='WORD + SENTENCE · REPEAT OFF';
+      else if(status==='complete')label.textContent=selection?'SELECTION FINISHED · REPEAT OFF':'WORD + SENTENCE · REPEAT OFF';
       else label.textContent=muted?'SOUND OFF':repeatSpeech?'WORD + SENTENCE · REPEAT ON':'WORD + SENTENCE · REPEAT OFF';
-      label.title=reason||'The word and its sentence repeat with a 0.5 second pause until your next landing.';
-      $('replayWord').setAttribute('aria-label',status==='blocked'?'Resume word and sentence audio':'Replay word and sentence');
+      label.title=reason||(selection?'The selected word or sentence section follows your Repeat setting. Tap the speaker to restore word and sentence playback.':'The word and its sentence repeat with a 0.5 second pause until your next landing.');
+      $('replayWord').setAttribute('aria-label',status==='blocked'?'Resume word and sentence audio':selection?'Restore word and sentence playback':'Replay word and sentence');
     }
     const wordSpeaker=createWordSpeaker({canPlay:speechActive,shouldRepeat:()=>repeatSpeech,repeatDelay:500,onState:updateAudioStatus});
-    function stopSpeech(){audioWordIndex=-1;wordSpeaker.stop();}
+    const validWordTap=target=>!!target&&speechActive()&&!!current&&target.floeIndex===current.index&&target.item===wordAt(current.index);
+    function playTappedWord(target,wordOnly=false){
+      if(!validWordTap(target))return;
+      const text=wordOnly?target.word:sentenceTailAt(target.text,target.start,target.language);
+      if(!text)return;
+      audioWordIndex=current.index;
+      // A full recording has no per-word timestamps. Synthesize only the
+      // chosen range; never append the original example after a word-only tap.
+      wordSpeaker.start({text,language:target.language,partKind:wordOnly?'word':'sentence',selection:true,needsSpeech:true});
+    }
+    wordTapController=createWordTapController({
+      isValid:validWordTap,
+      onPrepare:()=>{
+        wakeAudio();wordSpeaker.stop('word-tap');audioWordIndex=current.index;
+        $('audioStatus').textContent='Tap again for word only…';
+      },
+      onPlay:playTappedWord
+    });
+    ui.wordDock.addEventListener('click',event=>{
+      const target=wordTapTargets.get(event.target?.closest?.('.wordToken'));
+      if(!target)return;
+      event.preventDefault();event.stopPropagation();wordTapController.tap(target);
+    });
+    ui.wordDock.addEventListener('dblclick',event=>{
+      if(!event.target?.closest?.('.wordToken'))return;
+      event.preventDefault();event.stopPropagation();
+    });
+    ui.wordDock.addEventListener('keydown',event=>{
+      const target=wordTapTargets.get(event.target?.closest?.('.wordToken'));
+      if(!target||!event.shiftKey||!['Enter','Space'].includes(event.code))return;
+      event.preventDefault();event.stopPropagation();
+      if(!event.repeat)wordTapController.playWord(target);
+    });
+    function stopSpeech(){wordTapController?.cancel();audioWordIndex=-1;wordSpeaker.stop();}
     function setEasyMode(enabled){
       easyMode=!!enabled;
       $('modeBtn').textContent=easyMode?'EASY ✓':'CHALLENGE';
@@ -668,10 +824,11 @@
     function playWordFor(index,force=false){
       const w=wordAt(index);if(!w||!speechActive())return;
       if(!force&&audioWordIndex===index&&wordSpeaker.recover())return;
+      wordTapController?.cancel();
       audioWordIndex=index;
-      const language=w.language||learningLanguage,short=language.toLowerCase().split('-')[0];
+      const language=lessonVoiceLanguage(w);
       const needsSpeech=vocabulary.some(item=>!(item.audioUrl||(item.sentence===item.word&&item.sentenceAudioUrl))||(item.sentence&&item.sentence!==item.word&&!item.sentenceAudioUrl));
-      wordSpeaker.start({text:w.word,language:LANGUAGES[short]||language,audioUrl:w.audioUrl,sentence:w.sentence,sentenceAudioUrl:w.sentenceAudioUrl,needsSpeech});
+      wordSpeaker.start({text:w.word,language,audioUrl:w.audioUrl,sentence:w.sentence,sentenceAudioUrl:w.sentenceAudioUrl,needsSpeech});
     }
     function collectWord(index,award=25){
       const key=index%vocabulary.length;
@@ -1090,6 +1247,7 @@
     renderer.domElement.addEventListener('pointerup',endPointer,{passive:false});
     renderer.domElement.addEventListener('pointercancel',e=>{if(pointerId!==e.pointerId)return;pointerId=null;if(playState==='charging'){playState='playing';ui.charge.classList.remove('active');}},{passive:false});
     window.addEventListener('keydown',e=>{
+      if(e.target?.closest?.('button, input, textarea, select, a, [role="button"], [contenteditable="true"]'))return;
       if(['Space','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Enter'].includes(e.code))e.preventDefault();
       if(e.code==='Enter'&&(playState==='title'||playState==='gameover')){begin();return;}
       if(playState!=='playing')return;
@@ -1101,7 +1259,7 @@
     });
     function captureAudioReport(){
       const snapshot={
-        build:document.querySelector('meta[name="pogo-audio-build"]')?.content||'r9',
+        build:document.querySelector('meta[name="pogo-audio-build"]')?.content||'r10',
         gameState:playState,wordNumber:current?current.index+1:null,
         muted,hidden:document.hidden,playback:wordSpeaker.diagnostics()
       };
@@ -1137,8 +1295,11 @@
       }
     });
     $('dockCollapse').addEventListener('click',()=>{
+      const wasChoosing=wordTapController.pending();
+      wordTapController.cancel();
       const collapsed=ui.wordDock.classList.toggle('collapsed');
       $('dockCollapse').setAttribute('aria-label',collapsed?'Expand word card':'Collapse word card');
+      if(wasChoosing&&speechActive()&&current)playWordFor(current.index,true);
     });
     $('replayWord').addEventListener('click',()=>{wakeAudio();if(current)playWordFor(current.index,true);});
     ui.translationToggle.addEventListener('click',()=>{
@@ -1158,6 +1319,7 @@
       // UI controls own their click action. Recovering in capture phase and
       // then handling Replay/Mute/Settings would start and cancel speech twice.
       if(event?.target?.closest?.('button, input, textarea, select, a, [role="button"], [contenteditable="true"]'))return;
+      if(wordTapController?.pending())return;
       if(event?.type==='keydown'&&event.code&&!['Space','Enter','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyA','KeyD','KeyW','KeyS'].includes(event.code))return;
       if(!speechActive()||!current)return;
       if(audioWordIndex!==current.index||!wordSpeaker.recover(true))playWordFor(current.index);
