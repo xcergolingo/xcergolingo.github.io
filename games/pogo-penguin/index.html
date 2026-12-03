@@ -7,11 +7,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
   <meta name="theme-color" content="#a9e9f8" />
   <meta name="description" content="Pogo Penguin — hop across ice floes and learn languages with GoLingo vocabulary." />
-  <meta name="pogo-audio-build" content="tap-word-reading-20261202-r10" />
+  <meta name="pogo-audio-build" content="compact-word-trace-20261203-r11" />
   <title>Pogo Penguin — GoLingo Language Adventure</title>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Nunito:wght@600;700;800;900&display=swap');
-    :root { font-family: 'Nunito', system-ui, sans-serif; color: #154766; --ink: #144a67; --ice: #e9fcff; }
+    :root { font-family: 'Nunito', system-ui, sans-serif; color: #154766; --ink: #144a67; --ice: #e9fcff; --hud-top:max(12px, env(safe-area-inset-top)); --hud-height:48px; --edge-left:max(12px, env(safe-area-inset-left)); --edge-right:max(12px, env(safe-area-inset-right)); }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; touch-action: none; }
     html, body { margin: 0; width: 100%; height: 100%; height: 100dvh; overflow: hidden; background: #9adff1; }
     button { -webkit-appearance: none; appearance: none; border: 0; color: inherit; font: inherit; cursor: pointer; touch-action: manipulation; }
@@ -19,43 +19,49 @@
     #game { position: absolute; inset: 0; overflow: hidden; }
     #game canvas { display: block; width: 100%; height: 100%; outline: none; }
     #lightwash { position: absolute; inset: 0; z-index: 1; pointer-events: none; background: linear-gradient(180deg, rgba(218,248,255,.2), transparent 28%, transparent 65%, rgba(3,72,125,.12)); }
-    #hud { position: absolute; z-index: 5; left: max(18px, env(safe-area-inset-left)); right: max(18px, env(safe-area-inset-right)); top: max(16px, env(safe-area-inset-top)); display: flex; align-items: flex-start; justify-content: space-between; pointer-events: none; gap: 12px; }
-    .scoreboard { padding: 11px 17px 12px; min-width: 131px; border: 1.5px solid rgba(255,255,255,.72); border-radius: 20px; background: rgba(241,252,255,.80); box-shadow: 0 7px 25px rgba(17,92,136,.14), inset 0 1px 2px white; backdrop-filter: blur(15px); -webkit-backdrop-filter: blur(15px); }
-    .stat-kicker { display: block; font-size: 9px; font-weight: 900; letter-spacing: 1.9px; color: #5a97b0; }
-    #score { display: block; font-family: 'Fredoka', system-ui, sans-serif; font-size: 37px; line-height: 1.1; font-weight: 600; letter-spacing: -.6px; color: #17465f; font-variant-numeric: tabular-nums; }
-    #bestLabel { color: #508ca5; font-size: 11px; font-weight: 900; letter-spacing: .2px; }
-    .hudRight { display: flex; gap: 8px; align-items: flex-start; }
-    #combo { align-self: center; background: #ffca66; border: 2px solid rgba(255,255,255,.8); color: #7d4613; border-radius: 30px; padding: 7px 12px; box-shadow: 0 7px 16px rgba(185,102,48,.19); font-family: 'Fredoka', system-ui, sans-serif; font-size: 15px; opacity: 0; transform: translateY(-10px) scale(.8); transition: .22s ease; white-space: nowrap; }
+    #hud { position:absolute; z-index:5; left:var(--edge-left); right:var(--edge-right); top:var(--hud-top); display:flex; align-items:flex-start; justify-content:space-between; pointer-events:none; gap:8px; }
+    .scoreboard { min-height:var(--hud-height); min-width:100px; max-width:calc(100% - 176px); padding:5px 9px; border:1.5px solid rgba(255,255,255,.72); border-radius:14px; background:rgba(241,252,255,.80); box-shadow:0 5px 18px rgba(17,92,136,.12), inset 0 1px 2px white; backdrop-filter:blur(15px); -webkit-backdrop-filter:blur(15px); }
+    .scoreMain { display:flex; align-items:baseline; gap:6px; }
+    .scoreMeta { display:flex; justify-content:space-between; gap:7px; white-space:nowrap; }
+    .stat-kicker { font-size:7px; font-weight:900; letter-spacing:1px; color:#5a97b0; }
+    #score { display:block; min-width:0; font-family:'Fredoka',system-ui,sans-serif; font-size:24px; line-height:1; font-weight:600; letter-spacing:-.5px; color:#17465f; font-variant-numeric:tabular-nums; }
+    #bestLabel { color:#508ca5; font-size:8px; line-height:1.5; font-weight:900; }
+    .hudRight { display:flex; gap:6px; align-items:flex-start; flex-shrink:0; }
+    #combo { position:fixed; right:var(--edge-right); bottom:calc(max(24px, env(safe-area-inset-bottom)) + 64px); background:#ffca66; border:2px solid rgba(255,255,255,.8); color:#7d4613; border-radius:30px; padding:5px 9px; box-shadow:0 7px 16px rgba(185,102,48,.19); font-family:'Fredoka',system-ui,sans-serif; font-size:12px; opacity:0; transform:translateY(-10px) scale(.8); transition:.22s ease; white-space:nowrap; }
     #combo.active { opacity: 1; transform: translateY(0) scale(1); }
-    #sound, #bookBtn { pointer-events: auto; width: 42px; height: 42px; display: grid; place-items: center; border-radius: 16px; border: 1.5px solid rgba(255,255,255,.82); background: rgba(241,252,255,.82); box-shadow: 0 6px 20px rgba(17,92,136,.13); font-size: 19px; padding: 0; }
-    #modeBtn { pointer-events:auto; align-self:flex-start; min-height:42px; padding:0 10px; border-radius:16px; border:1.5px solid rgba(255,255,255,.82); background:rgba(228,255,238,.91); color:#21745e; box-shadow:0 6px 20px rgba(17,92,136,.13); font:900 11px 'Nunito',sans-serif; letter-spacing:.5px; white-space:nowrap; }
+    #sound, #bookBtn { pointer-events:auto; width:38px; height:38px; display:grid; place-items:center; border-radius:13px; border:1.5px solid rgba(255,255,255,.82); background:rgba(241,252,255,.82); box-shadow:0 6px 20px rgba(17,92,136,.13); font-size:18px; padding:0; }
+    #modeBtn { pointer-events:auto; align-self:flex-start; min-height:38px; padding:0 8px; border-radius:13px; border:1.5px solid rgba(255,255,255,.82); background:rgba(228,255,238,.91); color:#21745e; box-shadow:0 6px 20px rgba(17,92,136,.13); font:900 10px 'Nunito',sans-serif; letter-spacing:.3px; white-space:nowrap; }
     #modeBtn.challenge { background:rgba(255,237,215,.92); color:#a45e26; }
-    #levelLabel { display:block; color:#e48858; font-size:10px; font-weight:900; letter-spacing:.5px; margin-top:2px; }
-    #wordDock { position:absolute; z-index:6; top:calc(max(16px, env(safe-area-inset-top)) + 112px); left:max(16px, env(safe-area-inset-left)); width:max-content; min-width:132px; max-width:min(228px, 65vw); padding:9px 12px 10px; border-radius:17px; background:rgba(241,252,255,.86); border:1.5px solid #ffffffc9; box-shadow:0 7px 25px #1b6f9e29; pointer-events:auto; backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px); }
+    #levelLabel { color:#d77c4d; font-size:8px; line-height:1.5; font-weight:900; }
+    #wordDock { position:absolute; z-index:6; top:calc(var(--hud-top) + var(--hud-height) + 8px); left:var(--edge-left); width:min(360px, calc(100vw - var(--edge-left) - var(--edge-right))); min-width:0; padding:7px 10px 9px; border-radius:15px; background:rgba(241,252,255,.86); border:1.5px solid #ffffffc9; box-shadow:0 7px 25px #1b6f9e29; pointer-events:auto; backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px); }
     #wordDock.hidden { display:none; }
     .wordHead { display:flex; align-items:center; justify-content:space-between; gap:5px; margin-bottom:4px; }
-    #wordCount { font-size:9px; font-weight:900; letter-spacing:1.2px; color:#629db5; }
-    #wordMain { font:700 clamp(17px,5.3vw,24px)/1.15 'Fredoka',sans-serif; color:#215c77; overflow-wrap:anywhere; }
-    #wordTranslation { font-size:12px; line-height:1.3; font-weight:800; color:#cd6f4d; margin-top:4px; }
+    #wordCount { font-size:8px; font-weight:900; letter-spacing:.8px; color:#629db5; white-space:nowrap; }
+    #wordLine { display:flex; align-items:baseline; flex-wrap:wrap; column-gap:10px; row-gap:2px; }
+    #wordMain { min-width:0; max-width:100%; font:700 clamp(18px,5vw,22px)/1.25 'Fredoka',sans-serif; color:#215c77; overflow-wrap:anywhere; }
+    #wordTranslation { font-size:13px; line-height:1.3; font-weight:800; color:#cd6f4d; overflow-wrap:anywhere; }
     #wordTranslation.hidden { display:none; }
-    #wordText { max-height:30dvh; overflow-y:auto; overscroll-behavior:contain; touch-action:pan-y; }
+    #wordText { max-height:min(23dvh,180px); overflow-y:auto; overscroll-behavior:contain; touch-action:pan-y; padding-right:2px; scrollbar-width:thin; scrollbar-color:#80bace transparent; }
     #wordText * { touch-action:pan-y; }
-    #sentenceBlock { margin-top:8px; padding-top:7px; border-top:1px solid #b9dfe9; }
+    #sentenceBlock { margin-top:5px; padding-top:5px; border-top:1px solid #b9dfe9; }
     #sentenceBlock[hidden] { display:none; }
-    #sentenceMain { color:#215c77; font-size:16px; line-height:1.8; font-weight:800; white-space:pre-wrap; overflow-wrap:anywhere; }
-    #sentenceTranslation { color:#af5b3c; font-size:14px; line-height:1.4; margin-top:4px; }
+    #sentenceMain { color:#215c77; font-size:16px; line-height:1.45; font-weight:800; white-space:pre-wrap; overflow-wrap:anywhere; }
+    #sentenceTranslation { color:#af5b3c; font-size:12px; line-height:1.4; margin-top:4px; }
     #sentenceTranslation.hidden { display:none; }
-    #wordMain { white-space:pre-wrap; line-height:1.45; }
-    .wordToken { display:inline; padding:3px 1px; margin:0; border-radius:4px; background:transparent; font:inherit; line-height:inherit; color:inherit; text-align:inherit; overflow-wrap:anywhere; text-decoration:underline; text-decoration-color:#6eb3ca; text-decoration-thickness:1px; text-underline-offset:3px; }
-    .wordToken:active { background:#c1edf6; }
-    #wordTapHint { margin-top:7px; color:#3c7991; font-size:12px; line-height:1.35; }
-    #audioStatus { margin-top:7px; color:#397d9d; font-size:11px; line-height:1.3; font-weight:800; }
-    #audioStatus[data-state="blocked"] { color:#ad572d; }
-    #wordButtons { display:flex; gap:5px; align-items:center; }
+    #wordMain { white-space:pre-wrap; }
+    .wordToken { display:inline; padding:1px 0; margin:0; border-radius:4px; background:transparent; font:inherit; line-height:inherit; color:inherit; text-align:inherit; overflow-wrap:anywhere; text-decoration:underline; text-decoration-color:#6eb3ca; text-decoration-thickness:1px; text-underline-offset:3px; -webkit-touch-callout:none; }
+    #wordText .wordToken { touch-action:none; }
+    .wordToken:active, .wordToken.tracing { background:#b9e9f4; text-decoration-color:#287b9a; }
+    .srOnly { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+    #audioStatus { display:none; }
+    #wordButtons { display:flex; gap:4px; align-items:center; }
     .wordSmallBtn { border:1px solid #d4eef5; background:#ffffffbd; border-radius:9px; min-width:27px; height:27px; padding:0 5px; font-size:12px; font-weight:900; color:#397d9d; }
-    #wordDock.collapsed { padding:6px; min-width:0; }
+    #sentenceToggle { font-size:10px; padding:0 7px; }
+    #sentenceToggle.is-off { background:#dbeef3; color:#648795; }
+    #sentenceToggle[hidden] { display:none; }
+    #wordDock.collapsed { padding:6px; min-width:0; width:auto; }
     #wordDock.collapsed #wordMain, #wordDock.collapsed #wordTranslation, #wordDock.collapsed #wordCount, #wordDock.collapsed #translationToggle, #wordDock.collapsed #audioStatus { display:none; }
-    #wordDock.collapsed #wordText, #wordDock.collapsed #wordTapHint { display:none; }
+    #wordDock.collapsed #wordText, #wordDock.collapsed #wordTapHint, #wordDock.collapsed #sentenceToggle { display:none; }
     #wordDock.collapsed .wordHead { margin:0; }
     #wordDock.collapsed #dockCollapse { transform:rotate(180deg); }
     #bottomUi { pointer-events: none; position: absolute; z-index: 5; left: 12px; right: 12px; bottom: max(24px, env(safe-area-inset-bottom)); display: grid; justify-items: center; gap: 12px; transition: opacity .15s; }
@@ -120,8 +126,7 @@
     .finalStats small { display: block; color: #7b9eaf; font-weight: 900; letter-spacing: .5px; font-size: 10px; }
     #orientation { display: none; position: absolute; right: 12px; bottom: 14px; z-index: 11; font-size: 11px; font-weight: 900; color: #165778; background: #e8faffda; border-radius: 20px; padding: 8px 12px; pointer-events: none; }
     @media (orientation: landscape) and (max-height: 540px) { #orientation { display: block; } .panel { padding: 15px 20px; max-width: 330px; } .seal { display: none; } h1 { font-size: 37px; } .eyebrow { margin-top: 0; } .desc { margin-bottom: 12px; } .micro { margin-top: 10px; } #instruction { padding: 8px 12px; } }
-    @media (max-width: 430px) { #combo { position:absolute; top:48px; right:0; font-size:12px; padding:6px 9px; } }
-    @media (max-width: 350px) { #hud { left: 10px; right: 10px; } .scoreboard { padding: 9px 12px; } #score { font-size: 31px; } #sound, #bookBtn { width:36px; height:36px; } #wordDock { top:117px; } }
+    @media (max-width: 350px) { .scoreboard { padding:6px 7px; } #score { font-size:22px; } .stat-kicker { display:none; } #sound, #bookBtn { width:36px; height:36px; } #wordCount { letter-spacing:0; } .wordSmallBtn { min-width:26px; } }
     @media (prefers-reduced-motion: reduce) { .overlay, #combo { transition: none; } }
   </style>
 </head>
@@ -129,17 +134,17 @@
   <div id="game" aria-label="3D penguin jumping game"></div>
   <div id="lightwash"></div>
   <header id="hud">
-    <div class="scoreboard"><span class="stat-kicker">SCORE</span><span id="score">0</span><span id="bestLabel">BEST 0</span><span id="levelLabel">LEVEL 1</span></div>
+    <div class="scoreboard"><div class="scoreMain"><span class="stat-kicker">SCORE</span><span id="score" aria-label="Score">0</span></div><div class="scoreMeta"><span id="bestLabel">BEST 0</span><span id="levelLabel">LEVEL 1</span></div></div>
     <div class="hudRight"><span id="combo">✦ x2 COMBO</span><button id="modeBtn" aria-label="Easy mode on, tap for challenge mode" title="Change difficulty">EASY ✓</button><button id="bookBtn" aria-label="Load GoLingo words" title="Load GoLingo words">📚</button><button id="sound" aria-label="Toggle sound" title="Toggle sound">♫</button></div>
   </header>
   <div id="wordDock" class="hidden" aria-live="polite">
-    <div class="wordHead"><span id="wordCount">WORDS 1 / 16</span><div id="wordButtons"><button class="wordSmallBtn" id="replayWord" aria-label="Repeat current word">🔊</button><button class="wordSmallBtn" id="translationToggle" aria-label="Show translation">译</button><button class="wordSmallBtn" id="dockCollapse" aria-label="Collapse word card">⌃</button></div></div>
+    <div class="wordHead"><span id="wordCount">WORDS 1 / 16</span><div id="wordButtons"><button class="wordSmallBtn" id="replayWord" aria-label="Repeat current word">🔊</button><button class="wordSmallBtn" id="translationToggle" aria-label="Show translation">译</button><button class="wordSmallBtn" id="sentenceToggle" aria-label="Hide sentence" aria-expanded="true" aria-controls="sentenceBlock" title="Hide sentence only">Sentence</button><button class="wordSmallBtn" id="dockCollapse" aria-label="Collapse word card">⌃</button></div></div>
     <div id="wordText">
-      <div id="wordMain" dir="auto">水</div><div id="wordTranslation" class="hidden" dir="auto">water</div>
+      <div id="wordLine"><div id="wordMain" dir="auto">水</div><div id="wordTranslation" class="hidden" dir="auto">water</div></div>
       <div id="sentenceBlock" hidden><div id="sentenceMain" dir="auto" aria-label="Practice sentence"></div><div id="sentenceTranslation" dir="auto"></div></div>
     </div>
-    <div id="wordTapHint">Tap: read from here<br />Double-tap: word only</div>
-    <div id="audioStatus" aria-live="off">WORD + SENTENCE · REPEAT ON</div>
+    <div id="wordTapHint" class="srOnly">Tap a word to read from there. Double-tap or Shift+Enter for that word only. Hold and slide across words to hear each word under your finger. Swipe the translation or blank space to scroll longer text.</div>
+    <div id="audioStatus" aria-live="off" hidden>WORD + SENTENCE · REPEAT ON</div>
   </div>
   <div id="toast" role="status" aria-live="polite"><div id="toastTitle">PERFECT!</div><div id="toastSub">+100 POINTS</div></div>
   <div id="warning">⚠ WATCH THE ICE!</div>
@@ -167,7 +172,8 @@
     <div class="settingsActions"><button class="primary" id="loadWords">LOAD WORDS</button><button class="secondaryBtn" id="exportBasket">EXPORT BASKET</button></div>
       <p id="importStatus" role="status">16 sample Japanese words are ready to play.</p>
       <details id="audioHelp">
-        <summary>Audio help · r10</summary>
+        <summary>Audio help · r11</summary>
+        <p>Tap a word to read from there; double-tap for that word only. Hold and slide across words to hear the word under your finger. Swipe the translation or blank space to scroll longer text. Sentence hides only the example text; the arrow hides the whole word card.</p>
         <p>This report captures playback before opening settings. It stays on your device and contains no lesson text or audio links.</p>
         <button id="copyAudioReport" type="button">Copy audio report</button>
         <textarea id="audioReport" readonly spellcheck="false" aria-label="Audio diagnostic report"></textarea>
@@ -227,9 +233,10 @@
       ['冒険','adventure','一緒に冒険に出かけましょう。',"Let's go on an adventure together."]
     ].map(([word,translation,sentence,sentenceTranslation],i)=>({id:String(i+1),word,translation,sentence,sentenceTranslation}));
     let vocabulary=DEMO_WORDS,learningLanguage='ja',primaryLanguage='en';
-    let showTranslation=true,repeatSpeech=true,easyMode=true,pausedFrom='title';
+    let showTranslation=true,showSentence=true,repeatSpeech=true,easyMode=true,pausedFrom='title';
+    try{showSentence=localStorage.getItem('pogo-penguin-show-sentence')!=='false';}catch(e){}
     let collected=[],seenWords=new Set(),audioWordIndex=-1;
-    let wordTapController=null,renderedWordItem=null,renderedWordIndex=-1,renderedWordLanguage='';
+    let wordTapController=null,wordTraceController=null,renderedWordItem=null,renderedWordIndex=-1,renderedWordLanguage='';
     const wordTapTargets=new WeakMap();
     const wordTextures=new Map();
     const LANGUAGES={ja:'ja-JP',zh:'zh-CN',ko:'ko-KR',en:'en-US',es:'es-ES',fr:'fr-FR',de:'de-DE',pt:'pt-PT',it:'it-IT',vi:'vi-VN',ru:'ru-RU',ar:'ar-SA',hi:'hi-IN',th:'th-TH',uk:'uk-UA',nl:'nl-NL',sv:'sv-SE'};
@@ -265,13 +272,21 @@
       const language=lessonVoiceLanguage(w);
       if(renderedWordItem!==w||renderedWordIndex!==f.index||renderedWordLanguage!==language){
         wordTapController?.cancel();
+        wordTraceController?.cancel();
         renderedWordItem=w;renderedWordIndex=f.index;renderedWordLanguage=language;
         const sentence=String(w.sentence||'').trim(),word=String(w.word||'');
         const offset=sentence?sentenceWordOffset(sentence,word,language):-1;
         renderInteractiveText(ui.wordMain,word,{item:w,floeIndex:f.index,language,surface:'word',text:offset>=0?sentence:word,offset:Math.max(0,offset)});
-        $('sentenceBlock').hidden=!sentence||sentence===word;
         renderInteractiveText($('sentenceMain'),sentence&&sentence!==word?sentence:'',{item:w,floeIndex:f.index,language,surface:'sentence',text:sentence,offset:0});
+        $('wordText').scrollTop=0;
       }
+      const hasSentence=!!String(w.sentence||'').trim()&&String(w.sentence).trim()!==String(w.word||'');
+      $('sentenceBlock').hidden=!hasSentence||!showSentence;
+      $('sentenceToggle').hidden=!hasSentence;
+      $('sentenceToggle').setAttribute('aria-expanded',String(hasSentence&&showSentence));
+      $('sentenceToggle').setAttribute('aria-label',showSentence?'Hide sentence':'Show sentence');
+      $('sentenceToggle').title=showSentence?'Hide sentence only':'Show sentence';
+      $('sentenceToggle').classList.toggle('is-off',!showSentence);
       ui.wordTranslation.textContent=w.translation||'No translation provided';
       ui.wordTranslation.classList.toggle('hidden',!showTranslation);
       $('sentenceTranslation').textContent=w.sentenceTranslation||'';
@@ -352,6 +367,57 @@
       }
       return {tap,playWord,cancel,pending:()=>!!pending};
     }
+    function createWordTraceController({isValid=()=>true,onStart=()=>{},onWord,onFinish=()=>{},holdDelay=250,moveThreshold=7}){
+      let owner=null,holdTimer=null,suppressUntil=0;
+      function clearHold(){if(holdTimer!==null)clearTimeout(holdTimer);holdTimer=null;}
+      function finish(suppress){
+        const prior=owner;owner=null;clearHold();
+        if(!prior)return false;
+        if(suppress)suppressUntil=performance.now()+800;
+        // Clear ownership before releasing capture: lostpointercapture can
+        // fire synchronously and must not cancel a replacement gesture.
+        onFinish({pointerId:prior.pointerId,traced:prior.traced});
+        return prior.traced;
+      }
+      function begin(run,target){
+        if(owner!==run||!isValid(run.target)){if(owner===run)finish(true);return false;}
+        clearHold();run.traced=true;
+        onStart({pointerId:run.pointerId});
+        if(owner!==run)return false;
+        const next=target&&isValid(target)?target:run.target;
+        run.lastWord=next;onWord(next);return true;
+      }
+      function down({pointerId,x,y,target}){
+        if(owner)return false; // A second finger never takes the first one.
+        suppressUntil=0;
+        if(!target||!isValid(target))return false;
+        const run={pointerId,x,y,target,lastWord:null,traced:false};owner=run;
+        holdTimer=setTimeout(()=>begin(run,run.target),holdDelay);
+        return true;
+      }
+      function move({pointerId,x,y,target}){
+        const run=owner;if(!run||run.pointerId!==pointerId)return false;
+        if(!isValid(run.target)){finish(true);return false;}
+        const next=target&&isValid(target)?target:null;
+        if(!run.traced){
+          if(Math.hypot(x-run.x,y-run.y)<moveThreshold)return false;
+          return begin(run,next);
+        }
+        // Keep the last word across gaps so small finger jitter never restarts
+        // it. Each new hit replaces the one owned speech session, not a queue.
+        if(next&&next!==run.lastWord){run.lastWord=next;onWord(next);}
+        return true;
+      }
+      function up({pointerId}){
+        if(!owner||owner.pointerId!==pointerId)return false;
+        return finish(owner.traced);
+      }
+      function cancel(){return finish(true);}
+      function consumeClick(){
+        const suppress=performance.now()<suppressUntil;suppressUntil=0;return suppress;
+      }
+      return {down,move,up,cancel,active:()=>!!owner?.traced,tracking:()=>!!owner,consumeClick};
+    }
     // WORD_TAPS_END
     function lessonVoiceLanguage(item){
       const language=item.language||learningLanguage,short=language.toLowerCase().split('-')[0];
@@ -367,7 +433,7 @@
         button.setAttribute('aria-describedby','wordTapHint');
         button.setAttribute('data-word-start',String(context.offset+part.index));
         button.setAttribute('data-word-source',context.surface);
-        button.title='Tap: read to the end of this sentence. Double-tap or Shift+Enter: this word only.';
+        button.title='Tap: read to the end of this sentence. Double-tap or Shift+Enter: this word only. Hold and slide: hear each word.';
         wordTapTargets.set(button,{...context,start:context.offset+part.index,word:part.segment});
         fragment.appendChild(button);
       }
@@ -778,7 +844,7 @@
       $('replayWord').setAttribute('aria-label',status==='blocked'?'Resume word and sentence audio':selection?'Restore word and sentence playback':'Replay word and sentence');
     }
     const wordSpeaker=createWordSpeaker({canPlay:speechActive,shouldRepeat:()=>repeatSpeech,repeatDelay:500,onState:updateAudioStatus});
-    const validWordTap=target=>!!target&&speechActive()&&!!current&&target.floeIndex===current.index&&target.item===wordAt(current.index);
+    const validWordTap=target=>!!target&&speechActive()&&!!current&&target.floeIndex===current.index&&target.item===wordAt(current.index)&&!ui.wordDock.classList.contains('collapsed')&&!ui.wordDock.classList.contains('hidden')&&(target.surface!=='sentence'||!$('sentenceBlock').hidden);
     function playTappedWord(target,wordOnly=false){
       if(!validWordTap(target))return;
       const text=wordOnly?target.word:sentenceTailAt(target.text,target.start,target.language);
@@ -796,7 +862,59 @@
       },
       onPlay:playTappedWord
     });
+    let tracePointerId=null,traceToken=null;
+    function visibleTraceTarget(button){
+      return !!button&&$('wordText').contains(button)&&validWordTap(wordTapTargets.get(button));
+    }
+    function traceTargetAt(event){
+      const button=document.elementFromPoint?.(event.clientX,event.clientY)?.closest?.('.wordToken');
+      return visibleTraceTarget(button)?button:null;
+    }
+    wordTraceController=createWordTraceController({
+      isValid:visibleTraceTarget,
+      onStart:({pointerId})=>{
+        wordTapController.cancel();wakeAudio();
+        try{ui.wordDock.setPointerCapture(pointerId);}catch(e){}
+      },
+      onWord:button=>{
+        traceToken?.classList.remove('tracing');traceToken=button;
+        button.classList.add('tracing');
+        playTappedWord(wordTapTargets.get(button),true);
+      },
+      onFinish:({pointerId})=>{
+        tracePointerId=null;traceToken?.classList.remove('tracing');traceToken=null;
+        try{if(ui.wordDock.hasPointerCapture?.(pointerId))ui.wordDock.releasePointerCapture(pointerId);}catch(e){}
+      }
+    });
+    ui.wordDock.addEventListener('pointerdown',event=>{
+      if(event.isPrimary===false||(event.button!==undefined&&event.button!==0))return;
+      const button=event.target?.closest?.('.wordToken');
+      const accepted=wordTraceController.down({pointerId:event.pointerId,x:event.clientX,y:event.clientY,target:button});
+      if(accepted){tracePointerId=event.pointerId;event.stopPropagation();}
+    });
+    document.addEventListener('pointermove',event=>{
+      if(event.pointerId!==tracePointerId)return;
+      if(wordTraceController.move({pointerId:event.pointerId,x:event.clientX,y:event.clientY,target:traceTargetAt(event)})){
+        event.preventDefault();event.stopPropagation();
+      }
+    },{capture:true,passive:false});
+    document.addEventListener('pointerup',event=>{
+      if(event.pointerId!==tracePointerId)return;
+      if(wordTraceController.up({pointerId:event.pointerId})){event.preventDefault();event.stopPropagation();}
+    },{capture:true,passive:false});
+    document.addEventListener('pointercancel',event=>{
+      if(event.pointerId!==tracePointerId)return;
+      wordTraceController.cancel();
+    },{capture:true});
+    ui.wordDock.addEventListener('lostpointercapture',event=>{
+      // The original token loses implicit capture when tracing moves capture
+      // to the dock. Only losing the DOCK's capture ends an active trace.
+      if(event.target===ui.wordDock&&event.pointerId===tracePointerId)wordTraceController.cancel();
+    });
     ui.wordDock.addEventListener('click',event=>{
+      if(event.detail!==0&&wordTraceController.consumeClick()){
+        event.preventDefault();event.stopPropagation();return;
+      }
       const target=wordTapTargets.get(event.target?.closest?.('.wordToken'));
       if(!target)return;
       event.preventDefault();event.stopPropagation();wordTapController.tap(target);
@@ -811,7 +929,7 @@
       event.preventDefault();event.stopPropagation();
       if(!event.repeat)wordTapController.playWord(target);
     });
-    function stopSpeech(){wordTapController?.cancel();audioWordIndex=-1;wordSpeaker.stop();}
+    function stopSpeech(){wordTapController?.cancel();wordTraceController?.cancel();audioWordIndex=-1;wordSpeaker.stop();}
     function setEasyMode(enabled){
       easyMode=!!enabled;
       $('modeBtn').textContent=easyMode?'EASY ✓':'CHALLENGE';
@@ -825,6 +943,7 @@
       const w=wordAt(index);if(!w||!speechActive())return;
       if(!force&&audioWordIndex===index&&wordSpeaker.recover())return;
       wordTapController?.cancel();
+      wordTraceController?.cancel();
       audioWordIndex=index;
       const language=lessonVoiceLanguage(w);
       const needsSpeech=vocabulary.some(item=>!(item.audioUrl||(item.sentence===item.word&&item.sentenceAudioUrl))||(item.sentence&&item.sentence!==item.word&&!item.sentenceAudioUrl));
@@ -1233,7 +1352,7 @@
     addEventListener('resize',resize);
 
     renderer.domElement.addEventListener('pointerdown',e=>{
-      if(playState!=='playing'||pointerId!==null)return;
+      if(playState!=='playing'||pointerId!==null||wordTraceController?.tracking())return;
       e.preventDefault();wakeAudio();pointerId=e.pointerId;renderer.domElement.setPointerCapture(e.pointerId);
       dragStartX=e.clientX;dragStartY=e.clientY;originalAimX=aimOffsetX;originalAimZ=aimOffsetZ;holdStarted=now;playState='charging';ui.charge.classList.add('active');ui.instruction.textContent='RELEASE TO JUMP!';
     },{passive:false});
@@ -1259,7 +1378,7 @@
     });
     function captureAudioReport(){
       const snapshot={
-        build:document.querySelector('meta[name="pogo-audio-build"]')?.content||'r10',
+        build:document.querySelector('meta[name="pogo-audio-build"]')?.content||'r11',
         gameState:playState,wordNumber:current?current.index+1:null,
         muted,hidden:document.hidden,playback:wordSpeaker.diagnostics()
       };
@@ -1296,9 +1415,19 @@
     });
     $('dockCollapse').addEventListener('click',()=>{
       const wasChoosing=wordTapController.pending();
-      wordTapController.cancel();
+      wordTapController.cancel();wordTraceController.cancel();
       const collapsed=ui.wordDock.classList.toggle('collapsed');
       $('dockCollapse').setAttribute('aria-label',collapsed?'Expand word card':'Collapse word card');
+      if(wasChoosing&&speechActive()&&current)playWordFor(current.index,true);
+    });
+    $('sentenceToggle').addEventListener('click',()=>{
+      const wasChoosing=wordTapController.pending();
+      wordTapController.cancel();wordTraceController.cancel();
+      showSentence=!showSentence;
+      try{localStorage.setItem('pogo-penguin-show-sentence',String(showSentence));}catch(e){}
+      updateWordCard();
+      // Hiding text never cancels an already-playing word/sentence. Restore
+      // normal speech only if hiding canceled a still-undecided single tap.
       if(wasChoosing&&speechActive()&&current)playWordFor(current.index,true);
     });
     $('replayWord').addEventListener('click',()=>{wakeAudio();if(current)playWordFor(current.index,true);});
@@ -1316,10 +1445,11 @@
     // Reuse ordinary game gestures if the browser suspended/restricted audio.
     // Healthy playback is left alone: aiming must never restart every word.
     function recoverWordOnGesture(event){
+      if(event?.defaultPrevented)return; // A traced release already owns this gesture.
       // UI controls own their click action. Recovering in capture phase and
       // then handling Replay/Mute/Settings would start and cancel speech twice.
       if(event?.target?.closest?.('button, input, textarea, select, a, [role="button"], [contenteditable="true"]'))return;
-      if(wordTapController?.pending())return;
+      if(wordTapController?.pending()||wordTraceController?.tracking())return;
       if(event?.type==='keydown'&&event.code&&!['Space','Enter','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyA','KeyD','KeyW','KeyS'].includes(event.code))return;
       if(!speechActive()||!current)return;
       if(audioWordIndex!==current.index||!wordSpeaker.recover(true))playWordFor(current.index);
