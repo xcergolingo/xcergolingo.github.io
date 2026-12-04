@@ -7,7 +7,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
   <meta name="theme-color" content="#a9e9f8" />
   <meta name="description" content="Pogo Penguin — hop across ice floes and learn languages with GoLingo vocabulary." />
-  <meta name="pogo-audio-build" content="below-word-trace-20261203-r12" />
+  <meta name="pogo-audio-build" content="word-or-sentence-repeat-20261204-r13" />
   <title>Pogo Penguin — GoLingo Language Adventure</title>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Nunito:wght@600;700;800;900&display=swap');
@@ -142,13 +142,13 @@
     <div class="hudRight"><span id="combo">✦ x2 COMBO</span><button id="modeBtn" aria-label="Easy mode on, tap for challenge mode" title="Change difficulty">EASY ✓</button><button id="bookBtn" aria-label="Load GoLingo words" title="Load GoLingo words">📚</button><button id="sound" aria-label="Toggle sound" title="Toggle sound">♫</button></div>
   </header>
   <div id="wordDock" class="hidden" aria-live="polite">
-    <div class="wordHead"><span id="wordCount">WORDS 1 / 16</span><div id="wordButtons"><button class="wordSmallBtn" id="replayWord" aria-label="Repeat current word">🔊</button><button class="wordSmallBtn" id="translationToggle" aria-label="Show translation">译</button><button class="wordSmallBtn" id="sentenceToggle" aria-label="Hide sentence" aria-expanded="true" aria-controls="sentenceBlock" title="Hide sentence only">Sentence</button><button class="wordSmallBtn" id="dockCollapse" aria-label="Collapse word card">⌃</button></div></div>
+    <div class="wordHead"><span id="wordCount">WORDS 1 / 16</span><div id="wordButtons"><button class="wordSmallBtn" id="replayWord" aria-label="Repeat current word or sentence">🔊</button><button class="wordSmallBtn" id="translationToggle" aria-label="Show translation">译</button><button class="wordSmallBtn" id="sentenceToggle" aria-label="Hide sentence" aria-expanded="true" aria-controls="sentenceBlock" title="Hide sentence only">Sentence</button><button class="wordSmallBtn" id="dockCollapse" aria-label="Collapse word card">⌃</button></div></div>
     <div id="wordText">
       <div id="wordLine"><div id="wordMain" dir="auto">水</div><div id="wordTranslation" class="hidden" dir="auto">water</div></div>
       <div id="sentenceBlock" hidden><div id="sentenceMain" dir="auto" aria-label="Practice sentence"></div><div id="sentenceTranslation" dir="auto"></div></div>
     </div>
-    <div id="wordTapHint" class="srOnly">Slide along the small lines below the words to hear the word above your finger. Tap the word itself to read from there. Double-tap or Shift+Enter for that word only. Swipe the translation or blank space to scroll longer text.</div>
-    <div id="audioStatus" aria-live="off" hidden>WORD + SENTENCE · REPEAT ON</div>
+    <div id="wordTapHint" class="srOnly">Slide along the small lines below the words to hear the word above your finger. Tap a vocabulary word to repeat only that word; tap a word inside the example sentence to read from there. Double-tap or Shift+Enter for a single selected word. Swipe the translation or blank space to scroll longer text.</div>
+    <div id="audioStatus" aria-live="off" hidden>WORD OR SENTENCE · REPEAT ON</div>
   </div>
   <div id="toast" role="status" aria-live="polite"><div id="toastTitle">PERFECT!</div><div id="toastSub">+100 POINTS</div></div>
   <div id="warning">⚠ WATCH THE ICE!</div>
@@ -171,13 +171,13 @@
       <p>Paste the JSON from GoLingo. Every word keeps its own translation and pronunciation language.</p>
       <textarea id="jsonInput" spellcheck="false" aria-label="GoLingo vocabulary JSON" placeholder='{"primaryLanguage":"en","learningLanguage":"ja","words":[{"id":"101","word":"水","translation":"water"}]}'></textarea>
       <div class="settingLine"><label for="showTranslationSetting">Show translation after landing</label><input id="showTranslationSetting" type="checkbox" checked /></div>
-      <div class="settingLine"><label for="repeatSetting">Repeat word + sentence · 0.5 s pause</label><input id="repeatSetting" type="checkbox" checked /></div>
+      <div class="settingLine"><label for="repeatSetting">Repeat word (or sentence-only entry) · 0.5 s pause</label><input id="repeatSetting" type="checkbox" checked /></div>
       <div class="settingLine"><label for="easySetting">Easy mode · ice never breaks</label><input id="easySetting" type="checkbox" checked /></div>
     <div class="settingsActions"><button class="primary" id="loadWords">LOAD WORDS</button><button class="secondaryBtn" id="exportBasket">EXPORT BASKET</button></div>
       <p id="importStatus" role="status">16 sample Japanese words are ready to play.</p>
       <details id="audioHelp">
-        <summary>Audio help · r12</summary>
-        <p>Slide along the small lines below the words to hear the word above your finger without covering it. Touching a line speaks only that word. Tap the word itself to read from there; double-tap for that word only. Swipe the translation or blank space to scroll longer text. Sentence hides only the example text; the arrow hides the whole word card.</p>
+        <summary>Audio help · r13</summary>
+        <p>Slide along the small lines below words to pronounce the word above your finger. Each vocabulary word repeats by itself, even when an example sentence is shown. A sentence-only entry repeats its full sentence. Tap a vocabulary word to repeat that word; tap inside the example sentence to read from that word. Double-tap for one word only. Swipe blank space to scroll; Sentence hides the example text.</p>
         <p>This report captures playback before opening settings. It stays on your device and contains no lesson text or audio links.</p>
         <button id="copyAudioReport" type="button">Copy audio report</button>
         <textarea id="audioReport" readonly spellcheck="false" aria-label="Audio diagnostic report"></textarea>
@@ -245,6 +245,13 @@
     const wordTextures=new Map();
     const LANGUAGES={ja:'ja-JP',zh:'zh-CN',ko:'ko-KR',en:'en-US',es:'es-ES',fr:'fr-FR',de:'de-DE',pt:'pt-PT',it:'it-IT',vi:'vi-VN',ru:'ru-RU',ar:'ar-SA',hi:'hi-IN',th:'th-TH',uk:'uk-UA',nl:'nl-NL',sv:'sv-SE'};
     const wordAt=index=>vocabulary[Math.max(0,index)%vocabulary.length];
+    function isSentenceOnlyEntry(item){
+      const word=String(item?.word||'').trim(),sentence=String(item?.sentence||'').trim();
+      // An example sentence must never be appended to a distinct vocabulary word.
+      if(sentence&&word&&sentence!==word)return false;
+      return !!item?.isSentenceOnly||!!sentence&&(!word||sentence===word)||!sentence&&/[.!?。！？؟।]$/u.test(word);
+    }
+    const playbackAudioFor=item=>isSentenceOnlyEntry(item)?(item.sentenceAudioUrl||item.audioUrl||''):(item.audioUrl||'');
     function normalizePayload(data){
       if(typeof data==='string'){
         const raw=data.trim();if(raw.length>1500000)throw new Error('Vocabulary is too large');
@@ -265,7 +272,12 @@
       const items=data.words.slice(0,1000).map((w,i)=>{
         if(typeof w==='string'){const [word,translation='']=w.split('|');return {id:String(i),word:(word||'').trim().slice(0,500),translation:translation.trim().slice(0,500)};}
         if(!w||typeof w!=='object')return null;
-        return {id:String(w.id??i),word:String(w.word??w.text??w.sentence??'').trim().slice(0,500),translation:String(w.translation??w.sentenceTranslation??'').trim().slice(0,500),sentence:String(w.sentence??'').trim().slice(0,500),sentenceTranslation:String(w.sentenceTranslation??'').trim().slice(0,500),audioUrl:audioUrl(w.wordAudioUrl,w.wordAudioURL,w.audioUrl,w.audioURL),sentenceAudioUrl:audioUrl(w.sentenceAudioUrl,w.sentenceAudioURL,w.sentenceAudio),language:String(w.learningLanguage||w.language||'').slice(0,32)};
+        const word=String(w.word??w.text??'').trim().slice(0,500);
+        const sentence=String(w.sentence??'').trim().slice(0,500);
+        const mode=String(w.entryType||w.mode||w.type||data.mode||data.type||'').toLowerCase();
+        const sentenceOnly=(!word&&!!sentence)||!!sentence&&word===sentence||
+          (!sentence&&(w.isSentenceOnly===true||['sentence','sentences','sentence-only'].includes(mode)||/[.!?。！？؟।]$/u.test(word)));
+        return {id:String(w.id??i),word:word||sentence,translation:String(w.translation??w.sentenceTranslation??'').trim().slice(0,500),sentence,sentenceTranslation:String(w.sentenceTranslation??'').trim().slice(0,500),audioUrl:audioUrl(w.wordAudioUrl,w.wordAudioURL,w.audioUrl,w.audioURL),sentenceAudioUrl:audioUrl(w.sentenceAudioUrl,w.sentenceAudioURL,w.sentenceAudio),language:String(w.learningLanguage||w.language||'').slice(0,32),isSentenceOnly:sentenceOnly};
       }).filter(w=>w&&w.word);
       if(!items.length)throw new Error('No valid words found');
       return {words:items,learningLanguage:String(data.learningLanguage||data.targetLanguage||data.language||learningLanguage).slice(0,32),primaryLanguage:String(data.primaryLanguage||data.translationLanguage||primaryLanguage).slice(0,32)};
@@ -851,20 +863,21 @@
       else if(status==='blocked')label.textContent='Tap 🔊 to enable voice';
       else if(status==='unavailable')label.textContent='Voice unavailable in this browser';
       else if(status==='complete')label.textContent=selection?'SELECTION FINISHED · REPEAT OFF':'WORD + SENTENCE · REPEAT OFF';
-      else label.textContent=muted?'SOUND OFF':repeatSpeech?'WORD + SENTENCE · REPEAT ON':'WORD + SENTENCE · REPEAT OFF';
-      label.title=reason||(selection?'The selected word or sentence section follows your Repeat setting. Tap the speaker to restore word and sentence playback.':'The word and its sentence repeat with a 0.5 second pause until your next landing.');
-      $('replayWord').setAttribute('aria-label',status==='blocked'?'Resume word and sentence audio':selection?'Restore word and sentence playback':'Replay word and sentence');
+      else label.textContent=muted?'SOUND OFF':(current&&isSentenceOnlyEntry(wordAt(current.index))?'SENTENCE':'WORD')+' · REPEAT '+(repeatSpeech?'ON':'OFF');
+      label.title=reason||(selection?'Your selected word or sentence section repeats according to the Repeat setting. Tap the speaker to restore automatic playback.':'Words repeat alone; sentence-only entries repeat their full sentence. Pause: 0.5 seconds until your next landing.');
+      $('replayWord').setAttribute('aria-label',status==='blocked'?'Resume audio':selection?'Restore automatic playback':'Replay current word or sentence');
     }
     const wordSpeaker=createWordSpeaker({canPlay:speechActive,shouldRepeat:()=>repeatSpeech,repeatDelay:500,onState:updateAudioStatus});
     const validWordTap=target=>!!target&&speechActive()&&!!current&&target.floeIndex===current.index&&target.item===wordAt(current.index)&&!ui.wordDock.classList.contains('collapsed')&&!ui.wordDock.classList.contains('hidden')&&(target.surface!=='sentence'||!$('sentenceBlock').hidden);
     function playTappedWord(target,wordOnly=false){
       if(!validWordTap(target))return;
-      const text=wordOnly?target.word:sentenceTailAt(target.text,target.start,target.language);
+      const onlyWord=wordOnly||(target.surface==='word'&&!isSentenceOnlyEntry(target.item));
+      const text=onlyWord?target.word:sentenceTailAt(target.text,target.start,target.language);
       if(!text)return;
       audioWordIndex=current.index;
       // A full recording has no per-word timestamps. Synthesize only the
       // chosen range; never append the original example after a word-only tap.
-      wordSpeaker.start({text,language:target.language,partKind:wordOnly?'word':'sentence',selection:true,needsSpeech:true});
+      wordSpeaker.start({text,language:target.language,partKind:onlyWord?'word':'sentence',selection:true,needsSpeech:true});
     }
     wordTapController=createWordTapController({
       isValid:validWordTap,
@@ -959,8 +972,11 @@
       wordTraceController?.cancel();
       audioWordIndex=index;
       const language=lessonVoiceLanguage(w);
-      const needsSpeech=vocabulary.some(item=>!(item.audioUrl||(item.sentence===item.word&&item.sentenceAudioUrl))||(item.sentence&&item.sentence!==item.word&&!item.sentenceAudioUrl));
-      wordSpeaker.start({text:w.word,language,audioUrl:w.audioUrl,sentence:w.sentence,sentenceAudioUrl:w.sentenceAudioUrl,needsSpeech});
+      // Word entries repeat only their vocabulary word, never the example.
+      // Sentence-only entries repeat their complete sentence as one unit.
+      const needsSpeech=vocabulary.some(item=>!playbackAudioFor(item));
+      wordSpeaker.start({text:w.word||w.sentence,language,audioUrl:playbackAudioFor(w),
+        partKind:isSentenceOnlyEntry(w)?'sentence':'word',needsSpeech});
     }
     function collectWord(index,award=25){
       const key=index%vocabulary.length;
@@ -1391,7 +1407,7 @@
     });
     function captureAudioReport(){
       const snapshot={
-        build:document.querySelector('meta[name="pogo-audio-build"]')?.content||'r12',
+        build:document.querySelector('meta[name="pogo-audio-build"]')?.content||'r13',
         gameState:playState,wordNumber:current?current.index+1:null,
         muted,hidden:document.hidden,playback:wordSpeaker.diagnostics()
       };
