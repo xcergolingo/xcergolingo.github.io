@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#143d30">
 <meta name="description" content="Meet Pip, your little panda language teacher. Explore a beautiful 3D bamboo garden, listen, learn, and play with your own vocabulary.">
 <title>Panda Lingo — Bamboo Garden</title>
-<link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="./style.css?v=golingo-links-1">
 </head>
 <body>
 <main id="app">
@@ -44,7 +44,7 @@
     <div id="journey-dots" class="journey-dots"></div>
     <div class="bamboo-count"><span>🎋</span><strong id="score-count">0</strong><small>BAMBOO</small></div>
   </section>
-  <div class="bottom-left"><a href="https://www.golingoapp.com" target="_blank" rel="noopener">GoLingo<span> — a world of words</span> ↗</a></div>
+  <div class="bottom-left"><a class="more-games-link" href="https://www.golingoapp.com/" target="_self">Play more games at golingoapp.com</a></div>
   <div class="bottom-right"><button id="ambience-button" title="Toggle garden music" aria-pressed="false">♫ <span>Garden sounds</span></button><button id="fullscreen-button" aria-label="Full screen" title="Full screen">⛶</button></div>
   <div id="loading" class="loading"><div class="loading-panda">🐼</div><h1>A little garden is growing…</h1><p>Getting Pip ready for your adventure</p></div>
   <div id="toast" class="toast" role="status"></div>
@@ -53,7 +53,8 @@
     <div class="language-fields"><label>I understand<select id="base-language"></select></label><label>I’m learning<select id="target-language"></select></label></div>
     <label class="field-label">Pick a little adventure</label><div id="category-options" class="category-options"></div>
     <button id="apply-lesson" class="primary-button wide">Let’s explore <span>→</span></button>
-    <details class="import-details"><summary>Bring your own GoLingo words <span>＋</span></summary><p>Paste a GoLingo word list, or choose a JSON file.</p><textarea id="import-text" rows="4" placeholder='{"primaryLanguage":"en","learningLanguage":"ja","words":[{"word":"水","translation":"water"}]}'></textarea><div class="import-actions"><label class="secondary-button file-label">Choose file<input id="import-file" type="file" accept=".json,application/json"></label><button id="import-words" class="secondary-button">Use my words</button></div><p id="import-status" role="status"></p></details>
+    <a class="golingo-words-link" href="https://www.golingoapp.com/" target="_self">Bring your own GoLingo words at golingoapp.com</a>
+    <details class="import-details"><summary>Import a word list <span aria-hidden="true">＋</span></summary><p>Paste a GoLingo word list, or choose a JSON file.</p><textarea id="import-text" rows="4" placeholder='{"primaryLanguage":"en","learningLanguage":"ja","words":[{"word":"水","translation":"water"}]}'></textarea><div class="import-actions"><label class="secondary-button file-label">Choose file<input id="import-file" type="file" accept=".json,application/json"></label><button id="import-words" class="secondary-button">Use my words</button></div><p id="import-status" role="status"></p></details>
   </dialog>
   <dialog id="settings-dialog" class="game-dialog settings-dialog">
     <button class="close-dialog" aria-label="Close">×</button><span class="eyebrow">A PACE THAT FEELS RIGHT</span><h2>Your garden, your way</h2>
@@ -67,7 +68,7 @@
   </dialog>
   <dialog id="summary-dialog" class="game-dialog summary-dialog"><div id="summary-content"></div></dialog>
 </main>
-<script type="module" src="./game.js"></script>
+<script type="module" src="./game.js?v=golingo-links-1"></script>
 <script>window.addEventListener('error',function(e){if(e.target&&e.target.tagName==='SCRIPT'){var p=document.querySelector('#loading p');if(p)p.textContent='The garden could not load. Please reload the page.';}},true);</script>
 </body>
 </html>
