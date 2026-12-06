@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Word Archer — GoLingo | GoLingo Games</title>
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="GoLingo Games">
+  <meta property="og:title" content="Word Archer — GoLingo">
+  <meta property="og:description" content="Draw your bow, aim with the joystick, and release arrows at vocabulary targets in a 3D archery range. Choose Learn, Listen, or Meaning, hear words repeat, and review your collected vocabulary. Switch camera views, hide the learning card or target words, and bring your own GoLingo lesson.">
+  <meta property="og:image" content="https://xcergolingo.github.io/games/share/word-archer/cover.jpg">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Illustration of a bow aimed toward vocabulary targets in a woodland range">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Word Archer — GoLingo">
+  <meta name="twitter:description" content="Draw your bow, aim with the joystick, and release arrows at vocabulary targets in a 3D archery range. Choose Learn, Listen, or Meaning, hear words repeat, and review your collected vocabulary. Switch camera views, hide the learning card or target words, and bring your own GoLingo lesson.">
+  <meta name="twitter:image" content="https://xcergolingo.github.io/games/share/word-archer/cover.jpg">
+  <meta name="twitter:image:alt" content="Illustration of a bow aimed toward vocabulary targets in a woodland range">
+</head>
+<body>
+  <p><a id="open-game" href="../../#word-archer">Open Word Archer — GoLingo in GoLingo</a></p>
+  <noscript>Enable JavaScript to play the shared lesson.</noscript>
+  <script>
+    const link = document.getElementById('open-game');
+    const destination = new URL('../../', location.href);
+    destination.search = location.search;
+    destination.hash = location.hash || (destination.searchParams.has('share') ? '' : 'word-archer');
+    link.href = destination.href;
+    location.replace(destination.href);
+  </script>
+</body>
+</html>

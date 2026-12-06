@@ -61,35 +61,17 @@
     if(!cover)return null;
     try {
       const src=new URL(cover.getAttribute('src'),location.href);
-      // Never download arbitrary external images into the canvas.
       return src.origin===location.origin ? src.href : null;
     }catch {return null}
   }
-  async function previewPng(gameId) {
-    const source=gamePreviewSource(gameId);
-    if(!source)return null;
-    const image=new Image();
-    image.decoding='async';
-    image.src=source;
-    await new Promise((resolve,reject)=>{
-      if(image.complete && image.naturalWidth){resolve();return}
-      image.onload=resolve;
-      image.onerror=()=>reject(Error('Game preview unavailable'));
-    });
-    const canvas=document.createElement('canvas');
-    canvas.width=1200;canvas.height=630;
-    const context=canvas.getContext('2d');
-    if(!context)return null;
-    context.fillStyle='#16372d';context.fillRect(0,0,1200,630);
-    const w=image.naturalWidth,h=image.naturalHeight;
-    if(!w||!h)return null;
-    const scale=Math.max(1200/w,630/h);
-    context.drawImage(image,(1200-w*scale)/2,(630-h*scale)/2,w*scale,h*scale);
-    return await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
-  }
   function shareLesson(id,title,gameId) {
     if(!uuidValid(id)){note('This lesson does not have a valid public link yet.');return}
-    const url=window.GoLingoProfiles?.decorateUrl?.(lessonShareUrl(id))||lessonShareUrl(id);
+    // The catalog lists only published share pages. Older or newly added games
+    // can still share their lesson through the original gallery URL.
+    const sharePath=window.GoLingoShareGames?.has(gameId)?'share/'+gameId+'/':'';
+    const lessonUrl=new URL(sharePath,'https://xcergolingo.github.io/games/');
+    lessonUrl.searchParams.set('share',id);
+    const url=window.GoLingoProfiles?.decorateUrl?.(lessonUrl.href)||lessonUrl.href;
     const game=gameTitle(gameId);
     const shade=document.createElement('div');shade.className='golingo-confirm-shade';
     const dialog=document.createElement('section');dialog.className='golingo-confirm-dialog golingo-share-dialog';
@@ -97,7 +79,7 @@
     const heading=document.createElement('h3');heading.textContent='Share game & lesson';
     const description=document.createElement('p');
     description.textContent='Share '+game+' with '+(title||'this lesson')+'. Anyone can open the link and play.';
-    const imageSource=gamePreviewSource(gameId);
+    const imageSource=sharePath?new URL(sharePath+'cover.jpg',location.href).href:gamePreviewSource(gameId);
     if(imageSource){
       const preview=document.createElement('img');
       preview.className='golingo-share-preview';
@@ -118,43 +100,46 @@
         window.GoLingoStreak?.recordShare?.('lesson:'+id,'copy');
       }catch{link.focus();link.select();message.textContent='Select and copy the link above to share.'}
     });
-    // Pre-render before the tap so Web Share can run with transient user
-    // activation. A failed/unsupported image gracefully falls back to URL.
-    let imageFile=null;
-    const imageReady=previewPng(gameId).then(blob=>{
-      if(blob && typeof File!=='undefined') {
-        const file=new File([blob],gameId+'-golingo-game.png',{type:'image/png'});
-        if(navigator.canShare?.({files:[file]}))imageFile=file;
-      }
-    }).catch(()=>{});
-    const nativeShare=makeButton('Share with image',()=>{
-      if(!navigator.share){
-        link.focus();link.select();
-        message.textContent='Native sharing unavailable. Copy the link above.';
-        return;
-      }
-      const shareText='Play '+game+' with my GoLingo lesson:\n'+url;
-      const content=imageFile
-        ? {title:'GoLingo — '+game,text:shareText,files:[imageFile]}
-        : {title:'GoLingo — '+game,text:shareText,url};
-      // No await or asynchronous image conversion before navigator.share().
-      navigator.share(content).then(()=>{
-        message.textContent=imageFile?'Shared game image and lesson link.':
-          'Shared lesson link. The image was unavailable or not supported.';
-        window.GoLingoStreak?.recordShare?.('lesson:'+id,'share');
-      }).catch(error=>{
-        if(error?.name!=='AbortError')
-          message.textContent='Could not open sharing. Use Copy link instead.';
+    actions.append(copy);
+    if(navigator.share){
+      const title='GoLingo — '+game;
+      const text='Play '+game+' with my GoLingo lesson';
+      let content={title,text,url};
+      const nativeShare=makeButton('Share link',()=>{
+        // Call share from the tap itself to retain iOS user activation.
+        navigator.share(content).then(()=>{
+          message.textContent=content.files?'Game image and lesson link sent to the share sheet.':
+            'Lesson link sent to the share sheet.';
+          window.GoLingoStreak?.recordShare?.('lesson:'+id,'share');
+        }).catch(error=>{
+          if(error?.name!=='AbortError')
+            message.textContent='Could not open sharing. Use Copy link instead.';
+        });
       });
-    });
-    imageReady.then(()=>{nativeShare.textContent=imageFile?'Share with image':'Share link'})
-      .catch(()=>{});
+      if(sharePath && navigator.canShare && typeof File!=='undefined'){
+        nativeShare.disabled=true;
+        nativeShare.textContent='Preparing image…';
+        fetch(imageSource).then(async response=>{
+          if(!response.ok)return;
+          const blob=await response.blob();
+          if(!blob.size || blob.type!=='image/jpeg')return;
+          const file=new File([blob],gameId+'-golingo-game.jpg',{type:'image/jpeg'});
+          // Include the link in text when sending a photo through the iOS share sheet.
+          const withImage={title,text:text+':\n'+url,files:[file]};
+          if(navigator.canShare(withImage))content=withImage;
+        }).catch(()=>{}).finally(()=>{
+          nativeShare.textContent=content.files?'Share with image':'Share link';
+          nativeShare.disabled=false;
+        });
+      }
+      actions.append(nativeShare);
+    }
     const close=makeButton('Close',()=>finish());
     function finish(){shade.remove();document.removeEventListener('keydown',onKey)}
     function onKey(e){if(e.key==='Escape'){e.preventDefault();finish()}}
     shade.addEventListener('click',e=>{if(e.target===shade)finish()});
     document.addEventListener('keydown',onKey);
-    actions.append(copy,nativeShare,close);
+    actions.append(close);
     dialog.append(description,link,message,actions);shade.append(dialog);document.body.append(shade);
     copy.focus();
   }
@@ -213,11 +198,6 @@
   let publishedLessons = new Set();
   let publishedLessonIds = new Map();
   const uuidValid=id=>/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id||'');
-  function lessonShareUrl(id) {
-    const url=new URL('https://xcergolingo.github.io/games/');
-    url.searchParams.set('share',id);
-    return url.href;
-  }
   function publicationId(gameId,lesson) {
     return user && publicationOwner===user.id ? publishedLessonIds.get(publicationKey(gameId,lesson)) || null : null;
   }

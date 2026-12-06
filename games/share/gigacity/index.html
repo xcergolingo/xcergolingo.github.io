@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gigacity — Language Flight | GoLingo Games</title>
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="GoLingo Games">
+  <meta property="og:title" content="Gigacity — Language Flight">
+  <meta property="og:description" content="Pilot a hovering car through a procedural neon city. Fly through vocabulary rings, hear each word repeat until the next, and export your collected words to GoLingo.">
+  <meta property="og:image" content="https://xcergolingo.github.io/games/share/gigacity/cover.jpg">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Gigacity — Language Flight game cover">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Gigacity — Language Flight">
+  <meta name="twitter:description" content="Pilot a hovering car through a procedural neon city. Fly through vocabulary rings, hear each word repeat until the next, and export your collected words to GoLingo.">
+  <meta name="twitter:image" content="https://xcergolingo.github.io/games/share/gigacity/cover.jpg">
+  <meta name="twitter:image:alt" content="Gigacity — Language Flight game cover">
+</head>
+<body>
+  <p><a id="open-game" href="../../#gigacity">Open Gigacity — Language Flight in GoLingo</a></p>
+  <noscript>Enable JavaScript to play the shared lesson.</noscript>
+  <script>
+    const link = document.getElementById('open-game');
+    const destination = new URL('../../', location.href);
+    destination.search = location.search;
+    destination.hash = location.hash || (destination.searchParams.has('share') ? '' : 'gigacity');
+    link.href = destination.href;
+    location.replace(destination.href);
+  </script>
+</body>
+</html>

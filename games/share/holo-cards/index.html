@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Holo Cards · 镭射卡 | GoLingo Games</title>
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="GoLingo Games">
+  <meta property="og:title" content="Holo Cards · 镭射卡">
+  <meta property="og:description" content="Study vocabulary with rainbow holographic cards. Hear pronunciation, flip to reveal translations, and test your memory with Recall mode.">
+  <meta property="og:image" content="https://xcergolingo.github.io/games/share/holo-cards/cover.jpg">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Holo Cards · 镭射卡 game cover">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Holo Cards · 镭射卡">
+  <meta name="twitter:description" content="Study vocabulary with rainbow holographic cards. Hear pronunciation, flip to reveal translations, and test your memory with Recall mode.">
+  <meta name="twitter:image" content="https://xcergolingo.github.io/games/share/holo-cards/cover.jpg">
+  <meta name="twitter:image:alt" content="Holo Cards · 镭射卡 game cover">
+</head>
+<body>
+  <p><a id="open-game" href="../../#holo-cards">Open Holo Cards · 镭射卡 in GoLingo</a></p>
+  <noscript>Enable JavaScript to play the shared lesson.</noscript>
+  <script>
+    const link = document.getElementById('open-game');
+    const destination = new URL('../../', location.href);
+    destination.search = location.search;
+    destination.hash = location.hash || (destination.searchParams.has('share') ? '' : 'holo-cards');
+    link.href = destination.href;
+    location.replace(destination.href);
+  </script>
+</body>
+</html>
