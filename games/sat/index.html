@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Choose an SAT word and play its sentence with GoLingo’s Pogo Penguin.">
+<title>Play SAT Games with Pogo Penguin | GoLingo</title>
+<style>
+:root { color-scheme: dark; font: 18px/1.5 system-ui, sans-serif; background: #0b2031; color: #eefbff; }
+body { max-width: 40rem; margin: 0 auto; padding: 2rem 1.25rem; }
+h1 { line-height: 1.15; margin: 0 0 .6rem; }
+h2 { margin: 0 0 .45rem; font-size: 1.1rem; }
+p { margin: 0 0 1rem; }
+a { color: #9bf3e8; text-underline-offset: .22em; }
+section { margin: 1rem 0; padding: 1rem; background: #122d41; border: 1px solid #36586c; border-radius: .75rem; }
+ul { display: flex; flex-wrap: wrap; gap: .4rem; padding: 0; margin: 0; list-style: none; }
+li a { display: block; padding: .42rem .75rem; background: #1c3d54; border-radius: .4rem; }
+input { box-sizing: border-box; display: block; width: 100%; padding: .6rem .75rem; margin: .25rem 0 1rem; font: inherit; border: 1px solid #53768a; border-radius: .4rem; }
+</style>
+</head>
+<body>
+<main>
+<h1>Play SAT Games with Pogo Penguin</h1>
+<p>Choose the word from your video to play its sentence.</p>
+<div id="word-search" hidden><label for="word">Find an SAT word</label><input id="word" type="search" autocomplete="off"></div>
+<div id="lessons"><section><h2><time datetime="2026-12-07">December 07, 2026</time></h2><ul><li><a href="https://xcergolingo.github.io/games/sat/2026-12-07/?word=mitigate">Mitigate</a></li>
+<li><a href="https://xcergolingo.github.io/games/sat/2026-12-07/?word=scrutinize">Scrutinize</a></li>
+<li><a href="https://xcergolingo.github.io/games/sat/2026-12-07/?word=tenuous">Tenuous</a></li>
+<li><a href="https://xcergolingo.github.io/games/sat/2026-12-07/?word=pragmatic">Pragmatic</a></li>
+<li><a href="https://xcergolingo.github.io/games/sat/2026-12-07/?word=ambiguous">Ambiguous</a></li></ul></section>
+<section><h2>Decant and glib</h2><ul><li><a href="first-lessons/?word=decant">Decant</a></li>
+<li><a href="first-lessons/?word=glib">Glib</a></li></ul></section></div>
+<p id="no-matches" hidden role="status">No words match your search.</p>
+<p>Create your own game in GoLingo to study your SAT sentences. <a href="https://www.golingoapp.com/">Download GoLingo</a></p>
+</main>
+<script>
+  const search = document.getElementById('word');
+  const groups = [...document.querySelectorAll('#lessons section')];
+  document.getElementById('word-search').hidden = false;
+  search.addEventListener('input', () => {
+    const term = search.value.trim().toLowerCase();
+    let hasMatch = false;
+    for (const group of groups) {
+      const entries = [...group.querySelectorAll('li')];
+      for (const entry of entries) entry.hidden = !entry.textContent.toLowerCase().includes(term);
+      group.hidden = entries.every(entry => entry.hidden);
+      hasMatch ||= !group.hidden;
+    }
+    document.getElementById('no-matches').hidden = hasMatch;
+  });
+</script>
+</body>
+</html>
