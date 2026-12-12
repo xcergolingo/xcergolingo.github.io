@@ -2,6 +2,7 @@ window.GoLingoShareGames = new Set([
   "aeloria",
   "aonami-fishing",
   "argon-airspace",
+  "bonbon-rally",
   "cannon-crash-3d",
   "cloud-sea-airship",
   "curbwake-rc",
