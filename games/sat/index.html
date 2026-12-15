@@ -6,61 +6,211 @@
 <meta name="description" content="Play SAT vocabulary games with Pogo Penguin, explore more GoLingo games, and create and share your own games in the app.">
 <title>Play SAT Games with Pogo Penguin | GoLingo</title>
 <style>
-:root { color-scheme: dark; font: 18px/1.5 system-ui, sans-serif; background: #0b2031; color: #eefbff; }
-body { max-width: 40rem; margin: 0 auto; padding: 2rem 1.25rem; }
-h1 { line-height: 1.15; margin: 0 0 .6rem; }
-h2 { margin: 0 0 .45rem; font-size: 1.1rem; }
-p { margin: 0 0 1rem; }
-a { color: #9bf3e8; text-underline-offset: .22em; }
-a:focus-visible { outline: 2px solid #eefbff; outline-offset: 3px; }
-section { margin: 1rem 0; padding: 1rem; background: #122d41; border: 1px solid #36586c; border-radius: .75rem; }
-ul { display: flex; flex-wrap: wrap; gap: .4rem; padding: 0; margin: 0; list-style: none; }
-li a { display: block; padding: .42rem .75rem; background: #1c3d54; border-radius: .4rem; }
-input { box-sizing: border-box; display: block; width: 100%; padding: .6rem .75rem; margin: .25rem 0 1rem; font: inherit; border: 1px solid #53768a; border-radius: .4rem; }
-.more-play {
-  background: linear-gradient(135deg, #163d4e, #122d41);
-  border-color: #4c777e;
+:root {
+  color-scheme: light;
+  --ink: #10244b;
+  --muted: #344d70;
+  --blue: #005bbf;
+  --edge: #bcddee;
+  color: var(--ink);
+  background: #f8fbff;
+  font: 100%/1.5 Inter, system-ui, sans-serif;
 }
-.more-play h2 { font-size: 1.25rem; line-height: 1.2; }
-.more-play p { max-width: 58ch; margin-bottom: .85rem; }
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; background: linear-gradient(180deg, #eaf8ff, #f8fbff 36rem); }
+h1, h2, p { margin: 0; }
+a { color: var(--blue); text-underline-offset: .18em; }
+:focus-visible { outline: 3px solid #004ba9; outline-offset: 3px; }
+.wrap { width: min(69rem, calc(100% - 2.5rem)); margin-inline: auto; }
+.site-header { background: linear-gradient(100deg, #a4e5fc, #e6f7ff); border-bottom: 1px solid var(--edge); }
+.site-header .wrap { display: flex; align-items: center; min-height: 3.75rem; }
+.wordmark {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--ink);
+  font-size: 1.6rem;
+  font-weight: 900;
+  letter-spacing: -.07em;
+  text-decoration: none;
+}
+.wordmark .red { color: #b42843; }
+.wordmark .blue { color: var(--blue); }
+main { padding-block: 1.5rem 3rem; }
+.hero {
+  display: grid;
+  grid-template-columns: 1.05fr 1fr;
+  align-items: center;
+  gap: clamp(1.25rem, 3vw, 2.5rem);
+  padding: clamp(1.25rem, 3vw, 2.25rem);
+  border: 1px solid var(--edge);
+  border-radius: 1.5rem;
+  background: linear-gradient(120deg, #f2faff 6%, #d8f3ff 56%, #9cdff6);
+}
+.hero h1 {
+  font-size: clamp(2rem, 4.4vw, 3.45rem);
+  line-height: 1.04;
+  font-weight: 850;
+  letter-spacing: -.055em;
+  text-wrap: balance;
+}
+.hero h1 span { display: block; color: var(--blue); }
+.hero p { margin-top: .8rem; color: var(--muted); font-size: clamp(1rem, 1.7vw, 1.13rem); }
+.hero img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 8 / 5;
+  object-fit: cover;
+  border-radius: 1rem;
+  background: #8adcf5;
+  box-shadow: 0 10px 24px #0c5a8826;
+}
+#word-search { max-width: 26rem; margin-top: 1.2rem; }
+#word-search label { display: block; margin-bottom: .35rem; font-weight: 750; }
+.search-field { position: relative; }
+.search-field::before {
+  content: "";
+  position: absolute;
+  top: calc(50% - .55rem);
+  left: 1rem;
+  width: .77rem;
+  height: .77rem;
+  border: 2px solid var(--blue);
+  border-radius: 50%;
+  pointer-events: none;
+}
+.search-field::after {
+  content: "";
+  position: absolute;
+  top: calc(50% + .2rem);
+  left: 1.61rem;
+  width: .4rem;
+  height: 2px;
+  transform: rotate(45deg);
+  border-radius: 2px;
+  background: var(--blue);
+  pointer-events: none;
+}
+#word {
+  width: 100%;
+  min-height: 3rem;
+  padding: .6rem .85rem .6rem 2.45rem;
+  border: 1px solid #719cbd;
+  border-radius: .75rem;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  appearance: none;
+}
+.more-play {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .95rem 1.5rem;
+  margin-block: 1.25rem;
+  padding: clamp(1rem, 2.2vw, 1.5rem);
+  border: 1px solid var(--edge);
+  border-radius: 1.15rem;
+  background: linear-gradient(105deg, #e0f3ff, #eff9ff 56%, #e8e8ff);
+}
+.more-play h2 { margin-bottom: .3rem; font-size: 1.4rem; line-height: 1.2; letter-spacing: -.03em; }
+.more-play p { max-width: 60ch; color: var(--muted); }
+.more-play p a { font-weight: 700; }
 .more-play-actions { display: flex; flex-wrap: wrap; gap: .55rem; }
 .more-play-actions a {
-  box-sizing: border-box;
   display: inline-flex;
-  min-height: 2.5rem;
+  min-height: 44px;
   align-items: center;
   justify-content: center;
-  padding: .45rem .8rem;
-  border: 1px solid #78b3b3;
-  border-radius: .4rem;
-  font-size: .9rem;
-  font-weight: 700;
+  padding: .55rem .85rem;
+  border: 1px solid #78acd7;
+  border-radius: .7rem;
+  background: #fff;
+  font-size: .92rem;
+  font-weight: 750;
+  line-height: 1.24;
   text-align: center;
   text-decoration: none;
 }
-.more-play-actions a:hover { background: #285467; }
-.more-play-actions .download { background: #9bf3e8; border-color: #9bf3e8; color: #092a2b; }
-.more-play-actions .download:hover { background: #c4fff5; border-color: #c4fff5; }
-@media (max-width: 26rem) {
-  body { padding-top: 1.25rem; }
-  h1 { font-size: 1.75rem; }
-  .more-play-actions a { flex: 1 1 100%; }
+.more-play-actions a:hover { background: #e7f5ff; }
+.more-play-actions .download { background: linear-gradient(110deg, #076bdb, #0055bb); border-color: #0055bb; color: #fff; }
+.more-play-actions .download:hover { background: #004fab; }
+#lessons section {
+  --accent: #2187d2;
+  --panel: #f0f8ff;
+  --chip: #e0f0ff;
+  --chip-edge: #bfdcf7;
+  margin-bottom: .9rem;
+  padding: clamp(.95rem, 2.2vw, 1.35rem);
+  border: 1px solid var(--chip-edge);
+  border-left: .32rem solid var(--accent);
+  border-radius: 1rem;
+  background: var(--panel);
+}
+#lessons section:nth-child(3n + 2) { --accent: #239780; --panel: #eefbf8; --chip: #d9f4ec; --chip-edge: #b3e1d5; }
+#lessons section:nth-child(3n + 3) { --accent: #8063cb; --panel: #f7f3ff; --chip: #eee6ff; --chip-edge: #d9c9f5; }
+#lessons section:last-child { --accent: #ce7934; --panel: #fff8ee; --chip: #ffedd8; --chip-edge: #f3d1aa; }
+#lessons h2 { margin-bottom: .65rem; font-size: 1.15rem; line-height: 1.2; letter-spacing: -.025em; }
+#lessons ul { display: flex; flex-wrap: wrap; gap: .45rem; padding: 0; margin: 0; list-style: none; }
+#lessons a {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  padding: .4rem .75rem;
+  border: 1px solid var(--chip-edge);
+  border-radius: .65rem;
+  background: var(--chip);
+  color: var(--ink);
+  font-size: .93rem;
+  font-weight: 670;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+#lessons a:hover { border-color: var(--accent); background: #fff; text-decoration: underline; }
+#no-matches { padding: 1rem; border: 1px solid var(--edge); border-radius: .85rem; background: #fff; }
+@media (max-width: 51rem) {
+  .more-play { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 40rem) {
+  .wrap { width: calc(100% - 2rem); }
+  .site-header .wrap { min-height: 3.25rem; }
+  main { padding-top: 1rem; }
+  .hero { grid-template-columns: minmax(0, 1fr); padding: 1rem; border-radius: 1.15rem; gap: 1rem; }
+  .hero h1 { font-size: clamp(1.78rem, 7.6vw, 2.4rem); }
+  .hero img { aspect-ratio: 1.9 / 1; object-position: 50% 24%; border-radius: .7rem; }
+  #word-search { margin-top: .9rem; }
+  .more-play { margin-block: 1rem; }
+  .more-play-actions a { flex: 1 1 8rem; padding-inline: .5rem; }
 }
 </style>
 </head>
 <body>
-<main>
-<h1>Play SAT Games with Pogo Penguin</h1>
-<p>Choose the word from your video to play its sentence.</p>
+<header class="site-header">
+  <div class="wrap"><a class="wordmark" href="https://www.golingoapp.com/" aria-label="GoLingo home">Go<span class="red">Lin</span><span class="blue">go</span></a></div>
+</header>
+<main class="wrap">
+<section class="hero" aria-labelledby="page-title">
+  <div>
+    <h1 id="page-title">Play SAT Games <span>with Pogo Penguin</span></h1>
+    <p>Choose the word from your video to play its sentence.</p>
+    <div id="word-search" role="search" aria-label="SAT vocabulary" hidden>
+      <label for="word">Find an SAT word</label>
+      <div class="search-field"><input id="word" type="search" autocomplete="off" enterkeyhint="search"></div>
+    </div>
+  </div>
+  <img src="pogo-cover.webp" width="960" height="600" alt="Pogo Penguin bouncing across ice floes on a red pogo stick">
+</section>
 <section class="more-play" aria-labelledby="more-play-title">
-  <h2 id="more-play-title">More ways to play</h2>
-  <p>Create and share your own vocabulary games. Play in the GoLingo app to build a streak toward planned <a href="https://xcergolingo.github.io/games/#golingo-challenge">365-Day Challenge rewards</a>.</p>
+  <div>
+    <h2 id="more-play-title">More ways to play</h2>
+    <p>Create and share your own vocabulary games. Play in the GoLingo app to build a streak toward planned <a href="https://xcergolingo.github.io/games/#golingo-challenge">365-Day Challenge rewards</a>.</p>
+  </div>
   <div class="more-play-actions">
-    <a href="https://xcergolingo.github.io/games/#games">Browse more games</a>
+    <a href="https://xcergolingo.github.io/games/#games">Play more games</a>
     <a class="download" href="https://apps.apple.com/us/app/learn-lingo-with-golingo-ai/id1194977025">Download GoLingo</a>
   </div>
 </section>
-<div id="word-search" hidden><label for="word">Find an SAT word</label><input id="word" type="search" autocomplete="off"></div>
 <div id="lessons"><section><h2><time datetime="2026-12-14">December 14, 2026</time></h2><ul><li><a href="https://xcergolingo.github.io/games/sat/2026-12-14/?word=ambivalent">Ambivalent</a></li>
 <li><a href="https://xcergolingo.github.io/games/sat/2026-12-14/?word=apprehensive">Apprehensive</a></li>
 <li><a href="https://xcergolingo.github.io/games/sat/2026-12-14/?word=conciliatory">Conciliatory</a></li>
