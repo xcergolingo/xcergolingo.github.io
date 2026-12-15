@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Choose an SAT word and play its sentence with GoLingo’s Pogo Penguin.">
+<meta name="description" content="Play SAT vocabulary games with Pogo Penguin, explore more GoLingo games, and create and share your own games in the app.">
 <title>Play SAT Games with Pogo Penguin | GoLingo</title>
 <style>
 :root { color-scheme: dark; font: 18px/1.5 system-ui, sans-serif; background: #0b2031; color: #eefbff; }
@@ -12,16 +12,54 @@ h1 { line-height: 1.15; margin: 0 0 .6rem; }
 h2 { margin: 0 0 .45rem; font-size: 1.1rem; }
 p { margin: 0 0 1rem; }
 a { color: #9bf3e8; text-underline-offset: .22em; }
+a:focus-visible { outline: 2px solid #eefbff; outline-offset: 3px; }
 section { margin: 1rem 0; padding: 1rem; background: #122d41; border: 1px solid #36586c; border-radius: .75rem; }
 ul { display: flex; flex-wrap: wrap; gap: .4rem; padding: 0; margin: 0; list-style: none; }
 li a { display: block; padding: .42rem .75rem; background: #1c3d54; border-radius: .4rem; }
 input { box-sizing: border-box; display: block; width: 100%; padding: .6rem .75rem; margin: .25rem 0 1rem; font: inherit; border: 1px solid #53768a; border-radius: .4rem; }
+.more-play {
+  background: linear-gradient(135deg, #163d4e, #122d41);
+  border-color: #4c777e;
+}
+.more-play h2 { font-size: 1.25rem; line-height: 1.2; }
+.more-play p { max-width: 58ch; margin-bottom: .85rem; }
+.more-play-actions { display: flex; flex-wrap: wrap; gap: .55rem; }
+.more-play-actions a {
+  box-sizing: border-box;
+  display: inline-flex;
+  min-height: 2.5rem;
+  align-items: center;
+  justify-content: center;
+  padding: .45rem .8rem;
+  border: 1px solid #78b3b3;
+  border-radius: .4rem;
+  font-size: .9rem;
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
+}
+.more-play-actions a:hover { background: #285467; }
+.more-play-actions .download { background: #9bf3e8; border-color: #9bf3e8; color: #092a2b; }
+.more-play-actions .download:hover { background: #c4fff5; border-color: #c4fff5; }
+@media (max-width: 26rem) {
+  body { padding-top: 1.25rem; }
+  h1 { font-size: 1.75rem; }
+  .more-play-actions a { flex: 1 1 100%; }
+}
 </style>
 </head>
 <body>
 <main>
 <h1>Play SAT Games with Pogo Penguin</h1>
 <p>Choose the word from your video to play its sentence.</p>
+<section class="more-play" aria-labelledby="more-play-title">
+  <h2 id="more-play-title">More ways to play</h2>
+  <p>Create and share your own vocabulary games. Play in the GoLingo app to build a streak toward planned <a href="https://xcergolingo.github.io/games/#golingo-challenge">365-Day Challenge rewards</a>.</p>
+  <div class="more-play-actions">
+    <a href="https://xcergolingo.github.io/games/#games">Browse more games</a>
+    <a class="download" href="https://apps.apple.com/us/app/learn-lingo-with-golingo-ai/id1194977025">Download GoLingo</a>
+  </div>
+</section>
 <div id="word-search" hidden><label for="word">Find an SAT word</label><input id="word" type="search" autocomplete="off"></div>
 <div id="lessons"><section><h2><time datetime="2026-12-14">December 14, 2026</time></h2><ul><li><a href="https://xcergolingo.github.io/games/sat/2026-12-14/?word=ambivalent">Ambivalent</a></li>
 <li><a href="https://xcergolingo.github.io/games/sat/2026-12-14/?word=apprehensive">Apprehensive</a></li>
@@ -126,7 +164,6 @@ input { box-sizing: border-box; display: block; width: 100%; padding: .6rem .75r
 <section><h2>Decant and glib</h2><ul><li><a href="first-lessons/?word=decant">Decant</a></li>
 <li><a href="first-lessons/?word=glib">Glib</a></li></ul></section></div>
 <p id="no-matches" hidden role="status">No words match your search.</p>
-<p>Create your own game in GoLingo to study your SAT sentences. <a href="https://www.golingoapp.com/">Download GoLingo</a></p>
 </main>
 <script>
   const search = document.getElementById('word');
