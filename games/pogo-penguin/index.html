@@ -8,11 +8,11 @@
   <meta name="theme-color" content="#a9e9f8" />
   <meta name="description" content="Pogo Penguin — hop across ice floes and learn languages with GoLingo vocabulary." />
   <meta name="pogo-audio-build" content="word-or-sentence-repeat-20261204-r13" />
-  <meta name="pogo-ui-build" content="golingo-home-link-r14" />
+  <meta name="pogo-ui-build" content="golingo-level-link-r15" />
   <title>Pogo Penguin — GoLingo Language Adventure</title>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Nunito:wght@600;700;800;900&display=swap');
-    :root { font-family: 'Nunito', system-ui, sans-serif; color: #154766; --ink: #144a67; --ice: #e9fcff; --hud-top:max(12px, env(safe-area-inset-top)); --hud-height:48px; --edge-left:max(12px, env(safe-area-inset-left)); --edge-right:max(12px, env(safe-area-inset-right)); }
+    :root { font-family: 'Nunito', system-ui, sans-serif; color: #154766; --ink: #144a67; --ice: #e9fcff; --hud-top:max(12px, env(safe-area-inset-top)); --hud-height:52px; --edge-left:max(12px, env(safe-area-inset-left)); --edge-right:max(12px, env(safe-area-inset-right)); }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; touch-action: none; }
     html, body { margin: 0; width: 100%; height: 100%; height: 100dvh; overflow: hidden; background: #9adff1; }
     button { -webkit-appearance: none; appearance: none; border: 0; color: inherit; font: inherit; cursor: pointer; touch-action: manipulation; }
@@ -21,14 +21,14 @@
     #game canvas { display: block; width: 100%; height: 100%; outline: none; }
     #lightwash { position: absolute; inset: 0; z-index: 1; pointer-events: none; background: linear-gradient(180deg, rgba(218,248,255,.2), transparent 28%, transparent 65%, rgba(3,72,125,.12)); }
     #hud { position:absolute; z-index:5; left:var(--edge-left); right:var(--edge-right); top:var(--hud-top); display:flex; align-items:flex-start; justify-content:space-between; pointer-events:none; gap:8px; }
-    .scoreboard { min-height:var(--hud-height); min-width:100px; max-width:calc(100% - 176px); padding:5px 9px; border:1.5px solid rgba(255,255,255,.72); border-radius:14px; background:rgba(241,252,255,.80); box-shadow:0 5px 18px rgba(17,92,136,.12), inset 0 1px 2px white; backdrop-filter:blur(15px); -webkit-backdrop-filter:blur(15px); }
+    .scoreboard { min-height:var(--hud-height); min-width:130px; max-width:calc(100% - 158px); padding:5px 9px; border:1.5px solid rgba(255,255,255,.72); border-radius:14px; background:rgba(241,252,255,.80); box-shadow:0 5px 18px rgba(17,92,136,.12), inset 0 1px 2px white; backdrop-filter:blur(15px); -webkit-backdrop-filter:blur(15px); }
     .scoreMain { display:flex; align-items:baseline; gap:6px; }
-    .scoreMeta { display:flex; justify-content:space-between; gap:7px; white-space:nowrap; }
+    .scoreMeta { display:flex; justify-content:space-between; align-items:center; gap:6px; white-space:nowrap; }
     .stat-kicker { font-size:7px; font-weight:900; letter-spacing:1px; color:#5a97b0; }
     #score { display:block; min-width:0; font-family:'Fredoka',system-ui,sans-serif; font-size:24px; line-height:1; font-weight:600; letter-spacing:-.5px; color:#17465f; font-variant-numeric:tabular-nums; }
-    #bestLabel { color:#508ca5; font-size:8px; line-height:1.5; font-weight:900; }
+    #bestLabel { margin-left:auto; color:#508ca5; font-size:8px; line-height:1.5; font-weight:900; }
     .hudRight { display:flex; gap:6px; align-items:flex-start; flex-shrink:0; }
-    #combo { position:fixed; right:var(--edge-right); bottom:calc(max(8px, env(safe-area-inset-bottom)) + 116px); background:#ffca66; border:2px solid rgba(255,255,255,.8); color:#7d4613; border-radius:30px; padding:5px 9px; box-shadow:0 7px 16px rgba(185,102,48,.19); font-family:'Fredoka',system-ui,sans-serif; font-size:12px; opacity:0; transform:translateY(-10px) scale(.8); transition:.22s ease; white-space:nowrap; }
+    #combo { position:fixed; right:var(--edge-right); bottom:calc(max(24px, env(safe-area-inset-bottom)) + 64px); background:#ffca66; border:2px solid rgba(255,255,255,.8); color:#7d4613; border-radius:30px; padding:5px 9px; box-shadow:0 7px 16px rgba(185,102,48,.19); font-family:'Fredoka',system-ui,sans-serif; font-size:12px; opacity:0; transform:translateY(-10px) scale(.8); transition:.22s ease; white-space:nowrap; }
     #combo.active { opacity: 1; transform: translateY(0) scale(1); }
     #sound, #bookBtn { pointer-events:auto; width:38px; height:38px; display:grid; place-items:center; border-radius:13px; border:1.5px solid rgba(255,255,255,.82); background:rgba(241,252,255,.82); box-shadow:0 6px 20px rgba(17,92,136,.13); font-size:18px; padding:0; }
     #modeBtn { pointer-events:auto; align-self:flex-start; min-height:38px; padding:0 8px; border-radius:13px; border:1.5px solid rgba(255,255,255,.82); background:rgba(228,255,238,.91); color:#21745e; box-shadow:0 6px 20px rgba(17,92,136,.13); font:900 10px 'Nunito',sans-serif; letter-spacing:.3px; white-space:nowrap; }
@@ -69,7 +69,7 @@
     #wordDock.collapsed #wordText, #wordDock.collapsed #wordTapHint, #wordDock.collapsed #sentenceToggle { display:none; }
     #wordDock.collapsed .wordHead { margin:0; }
     #wordDock.collapsed #dockCollapse { transform:rotate(180deg); }
-    #bottomUi { pointer-events: none; position: absolute; z-index: 5; left: var(--edge-left); right: var(--edge-right); bottom: calc(max(8px, env(safe-area-inset-bottom)) + 52px); display: grid; justify-items: center; gap: 12px; transition: opacity .15s; }
+    #bottomUi { pointer-events: none; position: absolute; z-index: 5; left: var(--edge-left); right: var(--edge-right); bottom: max(24px, env(safe-area-inset-bottom)); display: grid; justify-items: center; gap: 12px; transition: opacity .15s; }
     .pill { border: 1.5px solid rgba(255,255,255,.8); background: rgba(239,252,255,.85); box-shadow: 0 6px 24px rgba(19,90,133,.11); border-radius: 999px; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
     #instruction { color: #286d8e; font-size: 11px; font-weight: 900; letter-spacing: 1.45px; padding: 11px 19px; text-align: center; }
     #chargeWrap { width: min(245px, 66vw); height: 33px; padding: 5px; opacity: 0; transform: translateY(9px); transition: .15s ease; border: 2px solid rgba(255,255,255,.83); background: rgba(255,255,255,.85); border-radius: 999px; position: relative; overflow: hidden; box-shadow: 0 7px 25px #358db32e; }
@@ -121,7 +121,7 @@
     .golingoLink strong { color:#176885; text-decoration:underline; text-underline-offset:3px; }
     .golingoLink:focus-visible { outline:3px solid #175b78; outline-offset:3px; }
     .golingoLink:hover, .golingoLink:active { background:#d7f3fb; }
-    #golingoHome { position:absolute; z-index:5; left:var(--edge-left); bottom:max(8px, env(safe-area-inset-bottom)); max-width:calc(100vw - var(--edge-left) - var(--edge-right)); border:1.5px solid #ffffffcc; background:#edfaffed; box-shadow:0 3px 12px #1558751a; }
+    #golingoHome { pointer-events:auto; color:#176885; font:900 9px/1.35 'Nunito',system-ui,sans-serif; letter-spacing:-.15px; text-decoration:underline; text-underline-offset:2px; white-space:nowrap; padding:5px 0; touch-action:manipulation; } #golingoHome:focus-visible { outline:2px solid #176885; outline-offset:2px; border-radius:3px; }
     .panel > .golingoLink { margin-top:10px; background:#def3fa; }
     #titleOverlay .panel, #endOverlay .panel { max-height:calc(100dvh - 44px); overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; }
     #titleOverlay .panel, #titleOverlay .panel *, #endOverlay .panel, #endOverlay .panel * { touch-action:pan-y; }
@@ -138,7 +138,7 @@
     .finalStats small { display: block; color: #7b9eaf; font-weight: 900; letter-spacing: .5px; font-size: 10px; }
     #orientation { display: none; position: absolute; right: 12px; bottom: 14px; z-index: 11; font-size: 11px; font-weight: 900; color: #165778; background: #e8faffda; border-radius: 20px; padding: 8px 12px; pointer-events: none; }
     @media (orientation: landscape) and (max-height: 540px) { #orientation { display: block; } .panel { padding: 15px 20px; max-width: 330px; } .seal { display: none; } h1 { font-size: 37px; } .eyebrow { margin-top: 0; } .desc { margin-bottom: 12px; } .micro { margin-top: 10px; } #instruction { padding: 8px 12px; } }
-    @media (max-width: 350px) { .scoreboard { padding:6px 7px; } #score { font-size:22px; } .stat-kicker { display:none; } #sound, #bookBtn { width:36px; height:36px; } #wordCount { letter-spacing:0; } .wordSmallBtn { min-width:26px; } }
+    @media (max-width: 350px) { .scoreboard { padding:6px 7px; min-width:118px; max-width:calc(100% - 150px); } .scoreMeta { gap:3px; } #golingoHome { font-size:8px; } #score { font-size:22px; } .stat-kicker { display:none; } #sound, #bookBtn { width:36px; height:36px; } #wordCount { letter-spacing:0; } .wordSmallBtn { min-width:26px; } }
     @media (orientation: landscape) and (max-height: 360px) { #bottomUi { gap:4px; } #chargeWrap { height:27px; } }
     @media (prefers-reduced-motion: reduce) { .overlay, #combo { transition: none; } }
   </style>
@@ -147,7 +147,7 @@
   <div id="game" aria-label="3D penguin jumping game"></div>
   <div id="lightwash"></div>
   <header id="hud">
-    <div class="scoreboard"><div class="scoreMain"><span class="stat-kicker">SCORE</span><span id="score" aria-label="Score">0</span></div><div class="scoreMeta"><span id="bestLabel">BEST 0</span><span id="levelLabel">LEVEL 1</span></div></div>
+    <div class="scoreboard"><div class="scoreMain"><span class="stat-kicker">SCORE</span><span id="score" aria-label="Score">0</span><span id="bestLabel">BEST 0</span></div><div class="scoreMeta"><span id="levelLabel">LEVEL 1</span><a id="golingoHome" href="https://www.golingoapp.com/" target="_top" rel="noopener noreferrer" aria-label="Visit golingoapp.com">golingoapp.com</a></div></div>
     <div class="hudRight"><span id="combo">✦ x2 COMBO</span><button id="modeBtn" aria-label="Easy mode on, tap for challenge mode" title="Change difficulty">EASY ✓</button><button id="bookBtn" aria-label="Load GoLingo words" title="Load GoLingo words">📚</button><button id="sound" aria-label="Toggle sound" title="Toggle sound">♫</button></div>
   </header>
   <div id="wordDock" class="hidden" aria-live="polite">
@@ -162,7 +162,6 @@
   <div id="toast" role="status" aria-live="polite"><div id="toastTitle">PERFECT!</div><div id="toastSub">+100 POINTS</div></div>
   <div id="warning">⚠ WATCH THE ICE!</div>
   <div id="bottomUi"><div id="chargeWrap"><div id="chargeTrack"></div><div id="chargeMarker"></div></div><div class="pill" id="instruction">HOLD · SLIDE TO AIM · RELEASE TO JUMP</div></div>
-  <a class="golingoLink" id="golingoHome" href="https://www.golingoapp.com/" target="_top" aria-label="More games at golingoapp.com">More games · <strong>golingoapp.com</strong></a>
   <div class="overlay" id="titleOverlay">
     <div class="panel">
       <div class="seal" aria-hidden="true">🐧</div>
