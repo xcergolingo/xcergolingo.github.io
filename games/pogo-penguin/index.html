@@ -8,7 +8,7 @@
   <meta name="theme-color" content="#a9e9f8" />
   <meta name="description" content="Pogo Penguin — hop across ice floes and learn languages with GoLingo vocabulary." />
   <meta name="pogo-audio-build" content="word-or-sentence-repeat-20261204-r13" />
-  <meta name="pogo-ui-build" content="compact-toolbar-r17" />
+  <meta name="pogo-ui-build" content="results-share-next-r18" />
   <title>Pogo Penguin — GoLingo Language Adventure</title>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Nunito:wght@600;700;800;900&display=swap');
@@ -128,15 +128,43 @@
     #titleOverlay .panel, #titleOverlay .panel *, #endOverlay .panel, #endOverlay .panel * { touch-action:pan-y; }
     .sponsor { text-align:center; margin-top:13px; }
     .dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #f7ad5c; vertical-align: 1px; margin: 0 5px; }
-    .gameover .panel { padding-top: 29px; }
-    .gameover h2 { margin: 4px 0 0; font: 700 36px 'Fredoka',sans-serif; color: #205b7f; }
-    .gameover p { margin: 4px 0 16px; color: #6a9ab1; font-weight: 800; }
-    .finalScore { font: 700 63px/.95 'Fredoka',sans-serif; color: #f0795e; margin: 14px 0 0; }
+    .gameover .panel { padding:16px 16px 14px; }
+    .gameover .seal { width:44px; height:44px; border-radius:16px; font-size:29px; margin:12px auto 8px; box-shadow:inset 0 2px 7px #ffffffad,0 5px 0 #64b6cb33; }
+    .gameover h2 { margin:4px 0 0; font:700 clamp(25px,7vw,31px)/1.1 'Fredoka',sans-serif; color:#205b7f; }
+    .gameover p { margin:5px 0 10px; color:#6a9ab1; font-size:13px; font-weight:800; }
+    .nextGameCard { text-align:left; padding:10px; border:1px solid #fff; border-radius:19px; background:#fffdf7; box-shadow:0 4px 12px #256a8414; }
+    .nextGameHeading { margin:0 0 7px; color:#6593a8; font-size:12px; line-height:1.1; font-weight:900; }
+    .nextGameLink { display:grid; grid-template-columns:48px minmax(0,1fr) auto; align-items:center; gap:9px; color:#235875; text-decoration:none; border-radius:12px; }
+    .nextGameLink img { display:block; width:48px; height:48px; object-fit:cover; border-radius:12px; background:#d7eef4; }
+    .nextGameCopy { min-width:0; }
+    .nextGameCopy strong { display:block; font:700 17px/1.15 'Fredoka',sans-serif; }
+    .nextGameCopy small { display:block; margin-top:4px; font-size:11px; line-height:1.3; color:#76929e; font-weight:800; }
+    .nextGamePlay { display:grid; place-items:center; min-width:50px; min-height:44px; padding:0 10px; border-radius:15px; background:#f17960; color:#fff; font:700 16px 'Fredoka',sans-serif; box-shadow:inset 0 2px 0 #ffffff59,0 3px 0 #ce604d; }
+    .nextGameLink:hover .nextGamePlay { background:#e96c52; }
+    .nextGameLink:focus-visible, .shareFallback a:focus-visible { outline:3px solid #ffbd62; outline-offset:3px; }
+    .finalScore { font:700 54px/.95 'Fredoka',sans-serif; color:#f0795e; margin:10px 0 0; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
     .finalCaption { font-size: 11px; font-weight: 900; letter-spacing: 2px; color: #78a7b8; }
-    .finalStats { display: flex; justify-content: space-evenly; gap: 10px; margin: 18px 0 22px; }
-    .finalStats > div { min-width: 90px; border-radius: 15px; background: #e3f5fc; padding: 10px; }
+    .finalStats { display:flex; justify-content:space-evenly; gap:10px; margin:12px 0 16px; }
+    .finalStats > div { min-width:0; flex:1; border-radius:13px; background:#e3f5fc; padding:7px; overflow-wrap:anywhere; }
     .finalStats strong { display: block; color: #275f7e; font: 700 21px 'Fredoka',sans-serif; }
     .finalStats small { display: block; color: #7b9eaf; font-weight: 900; letter-spacing: .5px; font-size: 10px; }
+    .resultActions { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.15fr); gap:10px; padding-bottom:5px; }
+    .resultActions button { min-width:0; min-height:48px; padding:10px 8px; border-radius:16px; font:700 17px/1.15 'Fredoka',sans-serif; }
+    .resultActions .primary { max-width:none; box-shadow:inset 0 2px 0 #ffffff70,0 5px 0 #cb574a,0 8px 13px #cc786326; }
+    .resultShare { display:flex; align-items:center; justify-content:center; gap:6px; background:#fff; color:#285f7c; box-shadow:inset 0 1px 0 #fff,0 5px 0 #bad9e4; }
+    .resultShare svg { width:18px; height:18px; flex-shrink:0; }
+    .resultShare:active { transform:translateY(3px); box-shadow:0 2px 0 #bad9e4; }
+    .resultShare:disabled { opacity:.65; cursor:wait; }
+    .gameover .resultActionStatus { margin:10px 0 0; font-size:12px; color:#39778f; }
+    .resultActionStatus:empty { display:none; }
+    .shareFallback { margin-top:10px; padding:10px; border-radius:14px; background:#dff3f9; }
+    .shareFallback[hidden] { display:none; }
+    .shareFallbackActions { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:8px; }
+    .shareFallbackActions button, .shareFallbackActions a { display:grid; place-items:center; min-height:44px; border-radius:11px; padding:8px; background:#fff; color:#265c79; text-decoration:none; font:900 14px/1.2 'Nunito',sans-serif; }
+    #scoreShareLink { display:block; width:100%; min-width:0; height:36px; padding:7px; border:1px solid #b5d6e3; border-radius:8px; background:#fff; color:#265c79; font:12px/1.3 system-ui,sans-serif; -webkit-user-select:text; user-select:text; touch-action:manipulation; }
+    #endOverlay .resultActions button, #endOverlay .nextGameLink, #endOverlay .nextGameLink *, #endOverlay .shareFallbackActions * { touch-action:manipulation; }
+    .gameover .panel > .golingoLink { margin-top:10px; min-height:44px; font-size:14px; padding:6px 9px; }
+    @media (max-height:700px) { .gameover .seal { display:none; } .gameover h2 { margin-top:12px; } .gameover .panel { padding-top:12px; padding-bottom:10px; } .finalStats { margin:8px 0 12px; } }
     #orientation { display: none; position: absolute; right: 12px; bottom: 14px; z-index: 11; font-size: 11px; font-weight: 900; color: #165778; background: #e8faffda; border-radius: 20px; padding: 8px 12px; pointer-events: none; }
     @media (orientation: landscape) and (max-height: 540px) { #orientation { display: block; } .panel { padding: 15px 20px; max-width: 330px; } .seal { display: none; } h1 { font-size: 37px; } .eyebrow { margin-top: 0; } .desc { margin-bottom: 12px; } .micro { margin-top: 10px; } #instruction { padding: 8px 12px; } }
     @media (max-width: 600px) { :root { --hud-height:70px; } #hud { display:grid; grid-template-columns:auto minmax(0,1fr) 44px 44px; grid-template-rows:44px 22px; grid-template-areas:'mode home book sound' 'score score score score'; gap:4px; } .hudRight { display:contents; } .scoreboard { grid-area:score; justify-self:start; } #modeBtn { grid-area:mode; } #golingoHome { grid-area:home; width:100%; min-width:0; } #bookBtn { grid-area:book; } #sound { grid-area:sound; } }
@@ -200,14 +228,30 @@
   </div>
   <div class="overlay hidden gameover" id="endOverlay" aria-live="polite">
     <div class="panel">
+      <section class="nextGameCard" aria-labelledby="nextGameHeading">
+        <h3 class="nextGameHeading" id="nextGameHeading">Try another game</h3>
+        <a class="nextGameLink" id="nextGameLink" href="../bonbon-rally/" target="_top" aria-label="Play Bonbon Rally with your current lesson">
+          <img src="../media/bonbon-rally.jpg" width="48" height="48" alt="" loading="lazy" decoding="async" />
+          <span class="nextGameCopy"><strong>Bonbon Rally</strong><small>Race through candy worlds.</small></span>
+          <span class="nextGamePlay">Play</span>
+        </a>
+      </section>
       <div class="seal" aria-hidden="true">🐧</div>
       <h2 id="endTitle">SPLASH DOWN!</h2>
       <p id="endMessage">The ocean got the last bounce.</p>
       <div class="finalScore" id="finalScore">0</div>
       <div class="finalCaption">POINTS</div>
       <div class="finalStats"><div><strong id="finalBest">0</strong><small>PERSONAL BEST</small></div><div><strong id="finalPerfect">0</strong><small>PERFECT HOPS</small></div></div>
-      <button class="primary" id="restartBtn">TRY AGAIN ↻</button>
-      <div class="micro">ONE MORE JUMP? OF COURSE.</div>
+      <div class="resultActions">
+        <button class="resultShare" id="shareScoreBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3m-4 4 4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" /></svg><span>Share score</span></button>
+        <button class="primary" id="restartBtn" type="button">Try again ↻</button>
+      </div>
+      <p class="resultActionStatus" id="resultActionStatus" role="status" aria-live="polite"></p>
+      <div class="shareFallback" id="scoreShareOptions" hidden>
+        <div class="shareFallbackActions"><button id="copyScoreLink" type="button">Copy link</button><a id="postScoreOnX" href="https://twitter.com/intent/tweet" target="_top" rel="noopener noreferrer">Post on X</a></div>
+        <label class="srOnly" for="scoreShareLink">Public Pogo Penguin share link</label>
+        <input id="scoreShareLink" type="text" readonly spellcheck="false" value="https://xcergolingo.github.io/games/share/pogo-penguin/" />
+      </div>
       <a class="golingoLink" href="https://www.golingoapp.com/" target="_top">Play more games at <strong>golingoapp.com</strong></a>
     </div>
   </div>
@@ -1262,7 +1306,105 @@
       collectWord(0,0);updateScore();
       for(let i=0;i<pCount;i++)particles[i].life=0;
     }
-    function begin(){reset();wakeAudio();playState='playing';ui.title.classList.add('hidden');ui.end.classList.add('hidden');ui.instruction.textContent='DRAG TO AIM · RELEASE TO HOP';updateWordCard();playWordFor(0);sfx('perfect');}
+    // Results actions: share only a public game URL; lessons stay in the game handoff.
+    const POGO_SHARE_URL='https://xcergolingo.github.io/games/share/pogo-penguin/';
+    let resultsActionVersion=0,sharingScore=false;
+    function withPublicReferral(url){
+      const ref=new URLSearchParams(location.search).get('ref');
+      if(ref&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(ref))url.searchParams.set('ref',ref);
+      return url;
+    }
+    function scoreSharePayload(){
+      return {title:'Pogo Penguin — GoLingo',text:`I scored ${score.toLocaleString()} points in Pogo Penguin! Can you beat my score?`,url:withPublicReferral(new URL(POGO_SHARE_URL)).toString()};
+    }
+    function resetResultsActions(){
+      resultsActionVersion++;
+      $('scoreShareOptions').hidden=true;
+      $('resultActionStatus').textContent='';
+      $('shareScoreBtn').disabled=sharingScore;
+      $('copyScoreLink').disabled=false;
+    }
+    function nextGameAudioUrl(value){
+      if(!value)return '';
+      if(/^data:audio\//i.test(value))return value;
+      try{const audio=new URL(value,location.href);if(['https:','http:'].includes(audio.protocol))return audio.toString();}catch(error){}
+      // Page-local blob URLs cannot survive reliably after leaving this game.
+      // An empty recording URL lets the next game use its speech fallback.
+      return '';
+    }
+    function prepareNextGameLink(){
+      try{
+        const words=vocabulary.map(word=>({...word,audioUrl:nextGameAudioUrl(word.audioUrl),sentenceAudioUrl:nextGameAudioUrl(word.sentenceAudioUrl)}));
+        const payload=JSON.stringify({primaryLanguage,learningLanguage,words});
+        if(payload.length>1500000)throw new Error('lesson-too-large');
+        const next=withPublicReferral(new URL('../bonbon-rally/',location.href));
+        // Use the entire lesson (not just collected words). URL fragments are
+        // local navigation data, not a public lesson upload or an HTTP query.
+        next.hash='data='+encodeURIComponent(payload);
+        // Bound the encoded URL too: CJK text can expand several times over.
+        if(next.href.length>1000000)throw new Error('encoded-lesson-too-large');
+        $('nextGameLink').href=next.toString();
+        $('nextGameLink').removeAttribute('aria-disabled');
+        return true;
+      }catch(error){
+        $('nextGameLink').removeAttribute('href');
+        $('nextGameLink').setAttribute('aria-disabled','true');
+        $('resultActionStatus').textContent='This lesson is too large to transfer. Load a smaller lesson to try another game.';
+        return false;
+      }
+    }
+    function prepareResultsActions(){
+      resetResultsActions();
+      const payload=scoreSharePayload();
+      $('scoreShareLink').value=payload.url;
+      const intent=new URL('https://twitter.com/intent/tweet');
+      intent.searchParams.set('text',payload.text);
+      intent.searchParams.set('url',payload.url);
+      $('postScoreOnX').href=intent.toString();
+      prepareNextGameLink();
+    }
+    function showScoreShareOptions(){
+      $('scoreShareOptions').hidden=false;
+      $('resultActionStatus').textContent='Copy the game link or post your score on X.';
+    }
+    async function shareScore(){
+      if(playState!=='gameover'||sharingScore)return;
+      const version=resultsActionVersion,payload=scoreSharePayload();
+      if(typeof navigator.share!=='function'){showScoreShareOptions();return;}
+      sharingScore=true;$('shareScoreBtn').disabled=true;
+      $('resultActionStatus').textContent='';
+      try{
+        // Invoke directly during the tap, before any async work (iPhone).
+        await navigator.share(payload);
+        if(version===resultsActionVersion)$('scoreShareOptions').hidden=true;
+      }catch(error){
+        if(version===resultsActionVersion&&error?.name!=='AbortError')showScoreShareOptions();
+      }finally{
+        sharingScore=false;$('shareScoreBtn').disabled=false;
+      }
+    }
+    async function copyScoreLink(){
+      const version=resultsActionVersion;
+      $('copyScoreLink').disabled=true;
+      try{
+        if(typeof navigator.clipboard?.writeText!=='function')throw new Error('clipboard-unavailable');
+        await navigator.clipboard.writeText($('scoreShareLink').value);
+        if(version===resultsActionVersion)$('resultActionStatus').textContent='Game link copied.';
+      }catch(error){
+        if(version===resultsActionVersion){
+          const input=$('scoreShareLink');input.focus();input.select();input.setSelectionRange(0,input.value.length);
+          $('resultActionStatus').textContent='Copy the selected link to share it.';
+        }
+      }finally{
+        if(version===resultsActionVersion)$('copyScoreLink').disabled=false;
+      }
+    }
+    $('shareScoreBtn').addEventListener('click',shareScore);
+    $('copyScoreLink').addEventListener('click',copyScoreLink);
+    $('scoreShareLink').addEventListener('click',()=>{$('scoreShareLink').select();});
+    $('nextGameLink').addEventListener('click',event=>{if(!prepareNextGameLink())event.preventDefault();});
+    // End results actions.
+    function begin(){resetResultsActions();reset();wakeAudio();playState='playing';ui.title.classList.add('hidden');ui.end.classList.add('hidden');ui.instruction.textContent='DRAG TO AIM · RELEASE TO HOP';updateWordCard();playWordFor(0);sfx('perfect');}
     $('startBtn').addEventListener('click',begin);
     $('restartBtn').addEventListener('click',begin);
 
@@ -1321,6 +1463,7 @@
         playState='gameover';$('finalScore').textContent=score.toLocaleString();$('finalBest').textContent=best.toLocaleString();$('finalPerfect').textContent=perfects.toString();
         $('endTitle').textContent=reason==='ice'?'ICE BREAK!':'SPLASH DOWN!';
         $('endMessage').textContent=reason==='ice'?'You waited a little too long.':'The ocean got the last bounce.';
+        prepareResultsActions();
         ui.end.classList.remove('hidden');ui.wordDock.classList.add('hidden');
       },850);
     }
@@ -1549,6 +1692,7 @@
   </script>
 </body>
 </html>
+
 
 
 
