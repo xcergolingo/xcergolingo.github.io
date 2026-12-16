@@ -15,6 +15,19 @@ export function createLearning(){
  let mode='learn',index=0,started=false,paused=false,repeat=true,showWord=false,showMeaning=false,token=0,timer=null,steerValue=0;
  const collected=[],$=id=>document.getElementById(id);
  const word=$('learning-word'),meaning=$('learning-meaning'),prompt=$('learning-prompt');
+ const toggle=$('learning-mode-toggle'),panel=$('learning-mode-panel');
+ function showPanel(open){
+   panel.hidden=!open;
+   toggle.setAttribute('aria-expanded',String(open));
+   toggle.textContent=open?'🎓 Learning Mode ▴':'🎓 Learning Mode ▾';
+ }
+ toggle.addEventListener('click',()=>showPanel(panel.hidden));
+ document.addEventListener('pointerdown',e=>{
+   if(!panel.hidden&&!$('learning-hud').contains(e.target))showPanel(false);
+ });
+ document.addEventListener('keydown',e=>{
+   if(e.key==='Escape'&&!panel.hidden){showPanel(false);toggle.focus();}
+ });
  function stop(){token++;clearTimeout(timer);speechSynthesis?.cancel();}
  function speak(text,lang,t=token){
   if(!text||!started||paused||!('speechSynthesis'in window))return;
