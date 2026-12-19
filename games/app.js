@@ -818,6 +818,98 @@
   storageWarning.hidden = true;
   document.querySelector('.hub-tools')?.append(storageWarning);
 
+  let streakLaunchInProgress=false;
+  const inGoLingoApp=()=>window.GoLingoNativeGallery===true||
+    !!window.webkit?.messageHandlers?.goLingoAuth?.postMessage||!!window.GoLingoCognito?.nativeAvailable?.();
+  const wait=milliseconds=>new Promise(resolve=>setTimeout(resolve,milliseconds));
+  function rememberLaunch(card,lesson){
+    if(lesson)rememberGameLesson(card.id,lesson);
+    recordLaunch(card);
+  }
+  async function streakService(){
+    for(let attempt=0;attempt<30;attempt++){
+      if(typeof window.GoLingoStreak?.recordLaunch==='function')return window.GoLingoStreak;
+      await wait(150);
+    }
+    throw Error('The daily streak service is not ready. Try again.');
+  }
+  async function recordRecentBeforeNavigation(gameId){
+    if(!window.GoLingoCognito?.getUser?.()?.id||!window.GoLingoSocial?.recordRecentPlay)return;
+    try{
+      await Promise.race([window.GoLingoSocial.recordRecentPlay(gameId),wait(600)]);
+    }catch{}
+  }
+  async function launchWithStreak(card,destination,lesson){
+    streakLaunchInProgress=true;
+    const previous=document.activeElement;
+    const modal=document.createElement('dialog');
+    modal.id='streak-launch-dialog';
+    modal.className='golingo-confirm-dialog';
+    modal.setAttribute('aria-labelledby','streak-launch-title');
+    modal.innerHTML=`<h3 id="streak-launch-title">Daily game streak</h3>
+      <p id="streak-launch-status" role="status"></p>
+      <div class="streak-launch-actions" hidden>
+        <button type="button" class="hub-chip" data-streak-choice="retry">Try again</button>
+        <button type="button" class="hub-chip" data-streak-choice="play">Play without confirmed credit</button>
+        <button type="button" class="hub-chip" data-streak-choice="cancel">Cancel</button>
+      </div>`;
+    const status=modal.querySelector('#streak-launch-status');
+    const actions=modal.querySelector('.streak-launch-actions');
+    const buttons=[...actions.querySelectorAll('button')];
+    const cancel=buttons.find(button=>button.dataset.streakChoice==='cancel');
+    modal.addEventListener('cancel',event=>{
+      event.preventDefault();
+      if(!actions.hidden)cancel.click();
+    });
+    document.body.append(modal);
+    try{
+      if(typeof modal.showModal==='function')modal.showModal();else modal.setAttribute('open','');
+    }catch{modal.setAttribute('open','');}
+    function choose(){
+      return new Promise(resolve=>{
+        function selected(event){
+          for(const button of buttons)button.removeEventListener('click',selected);
+          resolve(event.currentTarget.dataset.streakChoice);
+        }
+        for(const button of buttons)button.addEventListener('click',selected);
+        actions.hidden=false;
+        buttons[0].focus();
+      });
+    }
+    let navigate=false;
+    try{
+      while(true){
+        actions.hidden=true;
+        status.textContent='Connecting to GoLingo and recording today’s launch…';
+        try{
+          const service=await streakService();
+          const receipt=await service.recordLaunch(card.id);
+          if(!receipt?.done_today)throw Error('Today’s launch could not be confirmed.');
+          status.textContent='Today recorded ✓ · Opening your game…';
+          navigate=true;
+          break;
+        }catch(error){
+          status.textContent=(error?.message||'Today’s launch could not be confirmed.')+' Playing now may leave today unrecorded.';
+          const choice=await choose();
+          if(choice==='retry')continue;
+          navigate=choice==='play';
+          break;
+        }
+      }
+      if(navigate){
+        actions.hidden=true;
+        rememberLaunch(card,lesson);
+        await recordRecentBeforeNavigation(card.id);
+      }
+    }finally{
+      if(typeof modal.close==='function'&&modal.open)modal.close();
+      modal.remove();
+      streakLaunchInProgress=false;
+      if(!navigate)previous?.focus?.({preventScroll:true});
+    }
+    if(navigate)window.location.assign(destination);
+  }
+
   function launchGame(event) {
     if (event.defaultPrevented || (event.type === 'auxclick' ? event.button !== 1 : event.button !== 0)) return;
     const link = event.currentTarget;
@@ -825,33 +917,22 @@
     if (!card) return;
     const url = new URL(link.href);
     if (!['https:', 'http:'].includes(url.protocol)) return;
+    const lesson=activeLesson;
     const transferKey = ['data', 'golingo'].includes(link.dataset.lessonKey) ? link.dataset.lessonKey : 'golingoLesson';
-    if (activeLesson) url.hash = transferKey + '=' + encodeURIComponent(JSON.stringify(launchLessonPayload(activeLesson, link.dataset.lessonFormat)));
+    if (lesson) url.hash = transferKey + '=' + encodeURIComponent(JSON.stringify(launchLessonPayload(lesson, link.dataset.lessonFormat)));
     else if (url.hash.startsWith('#' + transferKey + '=')) url.hash = '';
     link.href = url.toString();
     link.target = '_self'; // WKWebView: keep the normal launch in this WebView.
-    if (activeLesson) rememberGameLesson(card.id, activeLesson);
-    recordLaunch(card);
-    // A game launch recorded on the Supabase server is one day of streak credit.
-    // Wait briefly for confirmation before navigation. Unauthenticated and
-    // unsupported browsers retain their normal immediate navigation path.
-    if ((window.GoLingoStreak?.canTrack?.() || (window.GoLingoCognito?.getUser?.()?.id && window.GoLingoSocial?.recordRecentPlay)) &&
+    // The native app must acknowledge the daily launch, even when its login or
+    // Supabase initialization is still in progress. Browser play remains available.
+    if ((inGoLingoApp()||window.GoLingoCognito?.getUser?.()?.id) && event.type==='click' &&
         !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
       event.preventDefault();
-      const destination=url.toString();
-      let finished=false;
-      const continueToGame=()=>{
-        if(finished)return;
-        finished=true;
-        window.location.assign(destination);
-      };
-      const fallback=setTimeout(continueToGame,2200);
-      Promise.allSettled([
-        Promise.resolve(window.GoLingoStreak?.canTrack?.()?window.GoLingoStreak.recordLaunch(card.id):null),
-        Promise.resolve(window.GoLingoSocial?.recordRecentPlay?.(card.id))
-      ]).finally(()=>{clearTimeout(fallback);continueToGame()});
+      if(!streakLaunchInProgress)launchWithStreak(card,url.toString(),lesson);
+      return;
     }
-    // Leave navigation to the native link when not tracking a signed-in launch.
+    rememberLaunch(card,lesson);
+    // Leave navigation to the native link in a regular browser.
   }
   document.querySelectorAll('.game-card .demo-link, .game-card a.game-cover, #dialog-demo').forEach(link => {
     link.addEventListener('click', launchGame);

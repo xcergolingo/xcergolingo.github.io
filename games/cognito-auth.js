@@ -54,6 +54,18 @@
     emitStatus();
     return true;
   }
+  function updateNativeStatus(reason,message){
+    if(!nativeAvailable()||getUser())return;
+    lastReason=reason;emitStatus();
+    const element=document.getElementById('cloud-status');
+    if(element)element.textContent=message;
+  }
+  function nativeSessionConnecting(message){
+    updateNativeStatus('waiting-for-token',message||'Connecting your GoLingo account…');
+  }
+  function nativeSessionRetrying(message){
+    updateNativeStatus('retry',message||'Could not connect to GoLingo. Try again.');
+  }
   function nativeSessionUnavailable(reason){
     if(!nativeAvailable())return;
     token=null;source=null;lastReason='app-session-unavailable';onChange(null);emitStatus();
@@ -87,5 +99,5 @@
   });
   window.GoLingoCognito={initialize,signIn,signOut,getToken,getUser,
     receiveNativeToken,requestNativeToken,nativeSessionUnavailable,
-    nativeAvailable,authStatus,hasBrowserLogin:()=>false};
+    nativeSessionConnecting,nativeSessionRetrying,nativeAvailable,authStatus,hasBrowserLogin:()=>false};
 })();

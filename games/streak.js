@@ -10,8 +10,10 @@
   const missedBox=document.getElementById('challenge-missed');
   const missedSummary=document.getElementById('challenge-missed-summary');
   const missedList=document.getElementById('challenge-missed-list');
+  const lastCredit=document.getElementById('challenge-last-credit');
+  const resetNote=document.getElementById('challenge-reset-note');
   if(!days||!message||!progress||!fill||!milestone||!missedBox||!missedSummary||!missedList)return;
-  let db=null,initialized=false,knownOwner=null,active=false,lastError='',refreshing=false;
+  let db=null,initialized=false,knownOwner=null,active=false,lastError='',refreshing=false,streakRevision=0;
   const user=()=>window.GoLingoCognito?.getUser?.()||null;
   const welcome=document.getElementById('challenge-welcome');
   const downloadJoin=document.getElementById('challenge-download');
@@ -123,46 +125,81 @@
     }
   }
 
-  let missedStatus=null;
+  const utcDayPattern=/^\d{4}-\d{2}-\d{2}$/;
+  const dayMilliseconds=24*60*60*1000;
+  function utcDay(value){
+    if(typeof value!=='string'||!utcDayPattern.test(value))return null;
+    const date=new Date(value+'T00:00:00Z');
+    return !Number.isNaN(date.getTime())&&date.toISOString().slice(0,10)===value?date:null;
+  }
+  function shiftDay(value,offset){
+    const date=utcDay(value);
+    return date?new Date(date.getTime()+offset*dayMilliseconds).toISOString().slice(0,10):null;
+  }
   function friendlyDate(value){
-    if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return String(value);
-    const parts=value.split('-').map(Number);
-    const date=new Date(Date.UTC(parts[0],parts[1]-1,parts[2],12));
-    return new Intl.DateTimeFormat(undefined,{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'}).format(date);
+    const date=utcDay(value);
+    return date?new Intl.DateTimeFormat(undefined,{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'}).format(date):String(value);
+  }
+  function showLastCredit(value){
+    if(!lastCredit)return;
+    lastCredit.hidden=!utcDay(value);
+    lastCredit.textContent=lastCredit.hidden?'':'Last recorded launch (UTC): '+friendlyDate(value);
+  }
+  function updateCutoff(serverDay){
+    if(!resetNote)return;
+    const nextDay=utcDay(shiftDay(serverDay,1));
+    resetNote.textContent=nextDay
+      ?'One launch per UTC day · next day begins '+new Intl.DateTimeFormat(undefined,{hour:'numeric',minute:'2-digit',timeZoneName:'short'}).format(nextDay)+' (UTC midnight).'
+      :'One launch per UTC day · consecutive days · account-based';
+  }
+  function missedDates(status,count){
+    const dates=Array.isArray(status.missed_dates)?[...new Set(status.missed_dates.filter(value=>utcDay(value)))]:[];
+    if(dates.length)return dates.sort().reverse();
+    // Recover the list from the server's verified date boundaries if an older
+    // response omits the array. Do not guess when the dates do not agree.
+    const last=utcDay(status.last_played_day),end=utcDay(status.period_end);
+    if(!last||!end||(end.getTime()-last.getTime())/dayMilliseconds!==count)return [];
+    return Array.from({length:Math.min(count,31)},(_,i)=>shiftDay(status.period_end,-i));
   }
   function renderMissing(status){
-    missedStatus=status||null;
     const count=Number(status?.missed_count)||0;
-    if(!count){
+    if(!Number.isSafeInteger(count)||count<=0){
       missedBox.hidden=true;missedList.replaceChildren();return;
     }
     missedBox.hidden=false;
     missedSummary.textContent=status.streak_reset
       ? 'Streak reset: '+count+' missed day'+(count===1?'':'s')+'. Your previous streak was '+(Number(status.previous_streak)||0)+' days.'
       : 'Previous streak break: '+count+' missed day'+(count===1?'':'s')+'. Your current streak restarted at Day 1.';
-    const dates=Array.isArray(status.missed_dates)?status.missed_dates:[];
+    if(status.streak_reset)showLastCredit(status.last_played_day);
+    const dates=missedDates(status,count);
     missedList.replaceChildren();
     for(const date of dates){
       const element=document.createElement('li');
       element.textContent=friendlyDate(date);
       missedList.append(element);
     }
-    if(count>dates.length){
+    if(!dates.length){
+      const element=document.createElement('li');
+      element.textContent='Exact dates are temporarily unavailable. Refresh the gallery to try again.';
+      missedList.append(element);
+    }else if(count>dates.length){
       const element=document.createElement('li');
       element.textContent='… and '+(count-dates.length)+' earlier missed days';
       missedList.append(element);
     }
   }
   async function refreshMissing(owner){
+    const revision=streakRevision;
     try{
       const {data,error}=await db.rpc('golingo_get_game_missed_days');
       if(error)throw error;
-      if(owner!==user()?.id)return;
+      if(owner!==user()?.id||revision!==streakRevision)return;
       const value=Array.isArray(data)?data[0]:data;
       renderMissing(value||null);
     }catch(error){
+      if(owner!==user()?.id||revision!==streakRevision)return;
       missedBox.hidden=false;
-      missedSummary.textContent='Missed-day history is awaiting the Supabase migration.';
+      missedSummary.textContent='Missed-day history is unavailable. Refresh the gallery to try again.';
       missedList.replaceChildren();
     }
   }
@@ -170,6 +207,9 @@
     const streak=Number(record?.streak)||0;
     const longest=Number(record?.longest)||0;
     const total=Number(record?.total_days)||0;
+    const serverDay=record?.server_day;
+    showLastCredit(record?.done_today?serverDay:streak?shiftDay(serverDay,-1):null);
+    updateCutoff(serverDay);
     days.textContent=streak.toLocaleString();
     const width=Math.min(100,(streak/365)*100);
     progress.setAttribute('aria-valuenow',String(Math.min(365,streak)));
@@ -196,10 +236,15 @@
     fill.style.width='0%';
     milestone.hidden=true;
     renderMedal(0);
+    showLastCredit(null);
+    updateCutoff(null);
     renderMissing(null);
     resetEngagement();
     refreshJoinView();
-    message.textContent='Download or open GoLingo for iPhone. Sign in inside the app, then open Online Games to record your daily streak. Browser play does not qualify for the proposed reward campaign.';
+    const inApp=window.GoLingoNativeGallery===true||window.GoLingoCognito?.nativeAvailable?.();
+    message.textContent=inApp
+      ?'Connect your GoLingo account to record your daily streak. If you are already signed in, tap Connect to try again.'
+      :'Download or open GoLingo for iPhone. Sign in inside the app, then open Online Games to record your daily streak. Browser play does not qualify for the proposed reward campaign.';
   }
   function setupMissing(error){
     lastError=String(error?.message||error);
@@ -213,37 +258,89 @@
     const current=user();
     if(!current){signedOut();return}
     const owner=current.id;
+    const revision=streakRevision;
     refreshJoinView();
     refreshing=true;
     try{
       const {data,error}=await db.rpc('golingo_get_daily_game_streak');
       if(error)throw error;
-      if(owner!==user()?.id)return;
+      if(owner!==user()?.id||revision!==streakRevision)return;
       knownOwner=owner;
       const item=Array.isArray(data)?data[0]:data;
       render(item||null);
       await refreshMissing(owner);
       await refreshEngagement();
-    }catch(error){setupMissing(error)}
+    }catch(error){if(owner===user()?.id&&revision===streakRevision)setupMissing(error)}
     finally{refreshing=false}
   }
-  async function recordLaunch(gameId){
-    if(!canTrack())return;
-    const owner=user()?.id;
-    try{
-      const {data,error}=await db.rpc('golingo_mark_daily_game_launch',{p_game_id:gameId});
-      if(error)throw error;
-      if(owner!==user()?.id)return;
-      const item=Array.isArray(data)?data[0]:data;
-      if(item)render(item);
-      await refreshMissing(owner);
-      refreshPublicTotals();
-      refreshEngagement();
-    }catch(error){
-      // A failed server request NEVER counts as a streak day.
-      setupMissing(error);
-      throw error;
+  const pause=milliseconds=>new Promise(resolve=>setTimeout(resolve,milliseconds));
+  async function waitForTracking(expectedOwner,timeout=7000){
+    const deadline=Date.now()+timeout;
+    let requested=false;
+    while(Date.now()<deadline){
+      const current=user()?.id||null;
+      if(expectedOwner&&current&&current!==expectedOwner)throw Error('Your GoLingo account changed. Try again.');
+      if(canTrack())return current;
+      const auth=window.GoLingoCognito;
+      if(!requested&&auth?.nativeAvailable?.()){
+        requested=auth.requestNativeToken?.()===true;
+      }
+      const reason=auth?.authStatus?.().reason;
+      if(requested&&['app-session-unavailable','missing-role','wrong-token'].includes(reason)){
+        throw Error('Your GoLingo login is unavailable. Sign in with your GoLingo email and password in the app to record your streak.');
+      }
+      await pause(150);
     }
+    if(!user()?.id)throw Error('Your GoLingo login could not be confirmed. Try again or sign in inside the app.');
+    throw Error('The daily streak service could not connect. Try again.');
+  }
+  async function launchRequest(gameId){
+    const controller=new AbortController();
+    let timer;
+    const timeout=new Promise((_,reject)=>{
+      timer=setTimeout(()=>{
+        controller.abort();
+        reject(Error('Streak request timed out'));
+      },5000);
+    });
+    try{
+      let request=db.rpc('golingo_mark_daily_game_launch',{p_game_id:gameId});
+      if(typeof request.abortSignal==='function')request=request.abortSignal(controller.signal);
+      const {data,error}=await Promise.race([request,timeout]);
+      if(error)throw error;
+      return Array.isArray(data)?data[0]:data;
+    }finally{clearTimeout(timer)}
+  }
+  async function recordLaunch(gameId){
+    if(typeof gameId!=='string'||!/^[a-z0-9-]{1,90}$/.test(gameId))throw Error('Invalid game.');
+    const owner=await waitForTracking(user()?.id||null);
+    for(let attempt=0;attempt<2;attempt++){
+      if(attempt){
+        window.GoLingoCognito?.requestNativeToken?.();
+        await pause(300);
+        await waitForTracking(owner,3000);
+      }
+      try{
+        const item=await launchRequest(gameId);
+        if(owner!==user()?.id)throw Error('Account changed');
+        if(!item?.done_today||!utcDay(item.server_day))throw Error('No credited day returned');
+        // The server confirmed today. Other counters must not delay navigation.
+        streakRevision++;
+        knownOwner=owner;
+        try{
+          render(item);
+          refreshMissing(owner);
+          refreshPublicTotals();
+          refreshEngagement();
+        }catch(error){console.warn('Streak display refresh failed',error?.name||'Error');}
+        return item;
+      }catch(error){
+        if(user()?.id&&owner!==user()?.id)throw Error('Your GoLingo account changed. Try again.');
+        // Retrying is safe: the server permits only one recorded launch per account and UTC day.
+      }
+    }
+    message.textContent='Today’s launch could not be confirmed. Retry before playing to protect your streak.';
+    throw Error('The streak server did not confirm today’s launch. Try again.');
   }
   function canTrack(){
     return initialized&&!!db&&!!user()?.id&&!!window.GoLingoCognito?.getToken?.();

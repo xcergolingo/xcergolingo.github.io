@@ -3,7 +3,7 @@
 ## Tracking
 The gallery records **one authenticated game launch per UTC calendar date** in Supabase, attached to the Cognito \`sub\`. The first launch creates day 1; an additional launch on the same date does not increase the streak. Following calendar days increase the streak; a missing UTC day resets the displayed current streak. The longest streak and the date of first 365-day milestone are retained. Dates are assigned by the Supabase server, not the phone clock.
 
-To enable, run \`games/game-streak-schema.sql\` once in your Supabase SQL Editor. There is no backfill of earlier play counts. The account must be logged in before the game launch. The website waits briefly for its server acknowledgment before opening a game.
+To enable, run \`games/game-streak-schema.sql\` once in your Supabase SQL Editor. There is no backfill of earlier play counts. The in-app gallery waits for the GoLingo account connection and a confirmed server acknowledgment before opening a game. If confirmation fails, it offers a retry or an explicit choice to continue without confirmed streak credit. Missed UTC dates, the last confirmed launch, and the next local UTC-day cutoff are visible in the challenge card.
 
 **Limitations:** a click opening a game is not proof of playing or learning; a user may launch games directly rather than through the gallery; an offline launch might fail to register; and a token/session/network error can miss the day. Therefore, this is a game-launch streak **beta**, not sufficient to adjudicate cash eligibility. A prize campaign requires verified in-game activity events, anti-abuse measures, robust event ingestion, replay protection, a claim review process and failure/appeal procedures.
 
